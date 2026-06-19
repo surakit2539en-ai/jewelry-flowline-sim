@@ -508,6 +508,70 @@ body {
   gap: 5px;
 }
 
+/* Route-row — upgraded Add SKU form */
+.route-section-label {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--gray);
+  font-weight: 700;
+  margin: 10px 0 3px;
+}
+.route-hint {
+  font-size: 10px;
+  color: #aaa;
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+.route-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #f4f4f4;
+}
+.route-check-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 90px;
+  flex-shrink: 0;
+  user-select: none;
+}
+.route-check-label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--black);
+  flex-shrink: 0;
+}
+.route-ct-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.route-ct-wrap input[type="number"] {
+  width: 72px;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  text-align: right;
+  background: var(--white);
+}
+.route-ct-wrap input[type="number"]:focus {
+  outline: 1px solid var(--black);
+}
+.ct-unit {
+  font-size: 9.5px;
+  color: var(--gray);
+  white-space: nowrap;
+}
+
 /* Running state */
 body.running .btn-primary { background: var(--gray); cursor: wait; }
 body.running #status-text { color: var(--black); font-weight: 600; }

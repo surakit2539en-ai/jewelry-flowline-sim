@@ -515,6 +515,70 @@ body {
   gap: 5px;
 }
 
+/* Route-row — upgraded Add SKU form */
+.route-section-label {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--gray);
+  font-weight: 700;
+  margin: 10px 0 3px;
+}
+.route-hint {
+  font-size: 10px;
+  color: #aaa;
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+.route-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #f4f4f4;
+}
+.route-check-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 90px;
+  flex-shrink: 0;
+  user-select: none;
+}
+.route-check-label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--black);
+  flex-shrink: 0;
+}
+.route-ct-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.route-ct-wrap input[type="number"] {
+  width: 72px;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  text-align: right;
+  background: var(--white);
+}
+.route-ct-wrap input[type="number"]:focus {
+  outline: 1px solid var(--black);
+}
+.ct-unit {
+  font-size: 9.5px;
+  color: var(--gray);
+  white-space: nowrap;
+}
+
 /* Running state */
 body.running .btn-primary { background: var(--gray); cursor: wait; }
 body.running #status-text { color: var(--black); font-weight: 600; }
@@ -2603,6 +2667,15 @@ FS.UI.renderSKUList = function() {
     + '</table>';
 };
 
+// ── CT archetype defaults (used by form and prefill) ─────────────────────
+FS.UI._CT_DEFAULTS = {
+  ring:      [1.5, 2.5, 3.5, 8.0, 7.0, 0.5, 1.5],
+  charm:     [1.3, 1.9, 3.0, 6.5, 5.5, 0.6, 1.3],
+  bracelet:  [1.8, 2.8, 4.0, 0,   0,   0.7, 1.6],
+  necklace:  [1.5, 2.5, 4.0, 0,   0,   0.6, 1.4],
+  chain:     [1.1, 1.6, 0,   0,   0,   0.5, 1.0]
+};
+
 // ── Add-SKU inline form ───────────────────────────────────────────────────
 FS.UI._addSKUVisible = false;
 
@@ -2620,38 +2693,63 @@ FS.UI.toggleAddSKUForm = function() {
     return '<option value="' + escAttr(t) + '">' + escHTML(t) + '</option>';
   }).join('');
 
-  var ctFields = FS.STATIONS.map(function(st) {
-    return '<div>'
-      + '<label>' + escHTML(st.name) + '</label>'
-      + '<input type="number" id="ns-ct-' + st.id + '" value="0" min="0" step="0.1"'
-      + ' placeholder="0 = skip">'
+  // One route-row per station: [checkbox] [name] — [CT input] [min/pc]
+  var routeRows = FS.STATIONS.map(function(st) {
+    return '<div class="route-row" id="ns-rrow-' + st.id + '">'
+      + '<label class="route-check-label">'
+      + '<input type="checkbox" id="ns-route-' + st.id + '">'
+      + '<span>' + escHTML(st.name) + '</span>'
+      + '</label>'
+      + '<div class="route-ct-wrap" id="ns-ctwrap-' + st.id + '" style="display:none">'
+      + '<input type="number" id="ns-ct-' + st.id
+      + '" min="0.1" step="0.1" placeholder="min/pc">'
+      + '<span class="ct-unit">min/pc</span>'
+      + '</div>'
       + '</div>';
   }).join('');
 
   wrap.innerHTML = '<div class="add-sku-form">'
     + '<div class="form-grid">'
-    + '<div><label>SKU ID</label>'
-    + '<input type="text" id="ns-id" placeholder="e.g. S013" maxlength="20"></div>'
+    + '<div><label>Item number (SKU)</label>'
+    + '<input type="text" id="ns-id" placeholder="e.g. R-2045" maxlength="30"></div>'
     + '<div><label>Qty / week</label>'
     + '<input type="number" id="ns-qty" value="50" min="1"></div>'
-    + '<div class="full"><label>Product type</label>'
+    + '<div class="full"><label>Product type <span style="font-weight:400;color:#B7B8B9">(for analytics grouping)</span></label>'
     + '<select id="ns-type">' + typeOpts + '</select></div>'
     + '<div class="full"><label>CT variability</label>'
     + '<select id="ns-var">'
-    + '<option value="low">Low (±10%)</option>'
-    + '<option value="med" selected>Medium (±20%)</option>'
-    + '<option value="high">High (±35%)</option>'
+    + '<option value="low">Low ±10%</option>'
+    + '<option value="med" selected>Medium ±20%</option>'
+    + '<option value="high">High ±35%</option>'
     + '</select></div>'
     + '</div>'
-    + '<div style="font-size:9.5px;color:#B7B8B9;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px">Cycle times (min/piece · 0 = skip)</div>'
-    + '<div class="form-grid">' + ctFields + '</div>'
-    + '<div class="form-actions">'
-    + '<button id="ns-submit" class="btn-primary btn-sm">Add SKU</button>'
+    + '<div class="route-section-label">Routing &amp; standard time</div>'
+    + '<div class="route-hint">Tick each station this item visits and enter the standard cycle time.</div>'
+    + '<div id="ns-route-rows">' + routeRows + '</div>'
+    + '<div class="form-actions" style="margin-top:10px">'
+    + '<button id="ns-submit" class="btn-primary btn-sm">Add item</button>'
     + '<button id="ns-cancel" class="btn-secondary btn-sm">Cancel</button>'
     + '</div>'
     + '</div>';
 
-  // Pre-fill CTs based on type selection
+  // Bind checkbox toggles → show/hide CT input
+  FS.STATIONS.forEach(function(st) {
+    var chk  = document.getElementById('ns-route-' + st.id);
+    var wrap2 = document.getElementById('ns-ctwrap-' + st.id);
+    var inp  = document.getElementById('ns-ct-' + st.id);
+    if (!chk || !wrap2) return;
+    chk.addEventListener('change', function() {
+      wrap2.style.display = this.checked ? '' : 'none';
+      // Pre-fill CT with archetype default when first ticking a station
+      if (this.checked && inp && !inp.value) {
+        var type = (document.getElementById('ns-type') || {}).value || 'ring';
+        var d = FS.UI._CT_DEFAULTS[type] || [];
+        inp.value = d[st.id] || 1.0;
+      }
+    });
+  });
+
+  // Product type changes → update routing + CTs from archetype
   var typeSelect = document.getElementById('ns-type');
   if (typeSelect) {
     typeSelect.addEventListener('change', function() {
@@ -2662,25 +2760,22 @@ FS.UI.toggleAddSKUForm = function() {
 
   document.getElementById('ns-submit').addEventListener('click', FS.UI._submitAddSKU);
   document.getElementById('ns-cancel').addEventListener('click', function() {
-    wrap.innerHTML = '';
+    document.getElementById('add-sku-wrap').innerHTML = '';
     FS.UI._addSKUVisible = false;
   });
 };
 
-// Pre-fill CT defaults based on product type archetype
+// Pre-fill routing checkboxes + CT values from product type archetype.
 FS.UI._prefillCTs = function(type) {
-  // Representative CTs from SAMPLE_CSV archetypes (min/piece)
-  var defaults = {
-    ring:      [1.5, 2.5, 3.5, 8.0, 7.0, 0.5, 1.5],
-    charm:     [1.3, 1.9, 3.0, 6.5, 5.5, 0.6, 1.3],
-    bracelet:  [1.8, 2.8, 4.0, 0,   0,   0.7, 1.6],
-    necklace:  [1.5, 2.5, 4.0, 0,   0,   0.6, 1.4],
-    chain:     [1.1, 1.6, 0,   0,   0,   0.5, 1.0]
-  };
-  var cts = defaults[type] || [0, 0, 0, 0, 0, 0, 0];
+  var cts = FS.UI._CT_DEFAULTS[type] || [0, 0, 0, 0, 0, 0, 0];
   FS.STATIONS.forEach(function(st, i) {
-    var inp = document.getElementById('ns-ct-' + st.id);
-    if (inp) inp.value = cts[i] || 0;
+    var ct    = cts[i] || 0;
+    var chk   = document.getElementById('ns-route-' + st.id);
+    var wrap2  = document.getElementById('ns-ctwrap-' + st.id);
+    var inp   = document.getElementById('ns-ct-' + st.id);
+    if (chk)  chk.checked = ct > 0;
+    if (wrap2) wrap2.style.display = ct > 0 ? '' : 'none';
+    if (inp)  inp.value = ct > 0 ? ct : '';
   });
 };
 
@@ -2692,33 +2787,49 @@ FS.UI._submitAddSKU = function() {
 
   var skuId = (idEl ? idEl.value.trim() : '') || ('SKU' + (FS.state.skus.length + 1));
   var qty   = Math.max(1, parseInt(qtyEl ? qtyEl.value : 50) || 50);
-  var type  = tyEl  ? tyEl.value  : 'ring';
-  var vari  = vrEl  ? vrEl.value  : 'med';
+  var type  = tyEl ? tyEl.value : 'ring';
+  var vari  = vrEl ? vrEl.value : 'med';
 
+  // Routing from checkboxes: checked + CT value → route; unchecked → 0
   var cts = FS.STATIONS.map(function(st) {
+    var chk = document.getElementById('ns-route-' + st.id);
     var inp = document.getElementById('ns-ct-' + st.id);
-    return inp ? Math.max(0, parseFloat(inp.value) || 0) : 0;
+    if (!chk || !chk.checked) return 0;
+    var v = inp ? parseFloat(inp.value) : 0;
+    return (isNaN(v) || v <= 0) ? 0 : v;
   });
 
-  // Validate at least one non-zero CT
+  // Need at least one station ticked with a valid CT
   var hasRoute = cts.some(function(c) { return c > 0; });
   if (!hasRoute) {
-    alert('At least one cycle time must be > 0 to define a routing.');
+    alert('Please tick at least one station and enter its standard time.');
+    return;
+  }
+
+  // Warn if a ticked station has a missing / zero CT
+  var badStation = null;
+  FS.STATIONS.forEach(function(st) {
+    var chk = document.getElementById('ns-route-' + st.id);
+    var inp = document.getElementById('ns-ct-' + st.id);
+    if (chk && chk.checked && inp && (parseFloat(inp.value) || 0) <= 0) {
+      badStation = st.name;
+    }
+  });
+  if (badStation) {
+    alert(badStation + ' is ticked but has no standard time. Enter a value > 0 or untick it.');
     return;
   }
 
   FS.state.skus.push({
-    id:          skuId,   // consistent with CSV parser (FS.parseSKURow uses .id)
+    id:          skuId,
     type:        type,
     weeklyQty:   qty,
     cts:         cts,
     variability: vari
   });
 
-  var wrap = document.getElementById('add-sku-wrap');
-  if (wrap) wrap.innerHTML = '';
+  document.getElementById('add-sku-wrap').innerHTML = '';
   FS.UI._addSKUVisible = false;
-
   FS.UI.renderSKUList();
   FS.app.runAnalytical();
 };
