@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flowline Simulator — Jewelry Manufacturing</title>
+<style>
+  :root{
+    --bg:#ffffff; --ink:#161616; --gray:#6b6b72; --soft:#9a9aa2;
+    --line:#e6e6ea; --line2:#f1f1f4; --panel:#fbfbfc;
+    --pink:#e60079;          /* Pandora accent — reserved for the bottleneck / alerts only */
+    --green:#16a34a; --orange:#f59e0b; --coral:#ef4444; --blue:#3b82f6;
+    --p0:#3b82f6; --p1:#14b8a6; --p2:#f59e0b; --p3:#8b5cf6; --p4:#475569;
+    --p5:#0ea5e9; --p6:#84cc16; --p7:#db2777;
+    --mono:"SF Mono","Roboto Mono",ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45}
+  body{padding-bottom:48px}
+  h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---- header / tabs ---- */
+  header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;gap:14px;padding:10px 16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:-.02em}
+  .brand .dot{width:11px;height:11px;border-radius:3px;background:var(--pink)}
+  .brand small{font-weight:500;color:var(--gray);letter-spacing:0}
+  .tabs{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+  .tab{appearance:none;border:1px solid var(--line);background:#fff;color:var(--gray);
+    padding:9px 15px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;min-height:42px}
+  .tab[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .ioBtns{display:flex;gap:6px}
+  .ioBtns button{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);
+    padding:9px 12px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;min-height:42px}
+  .ioBtns button:active{background:var(--line2)}
+
+  main{max-width:1280px;margin:0 auto;padding:18px 16px}
+  .view{display:none}
+  .view.on{display:block}
+
+  /* ---- layout ---- */
+  .grid{display:grid;grid-template-columns:1fr;gap:18px}
+  @media(min-width:980px){.grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+  .card{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+  .card>.head{display:flex;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid var(--line2)}
+  .card>.head h2{font-size:15px}
+  .card>.head .hint{margin-left:auto;color:var(--soft);font-size:12px;font-weight:500}
+  .card>.body{padding:13px 15px}
+  .eyebrow{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+
+  .note{background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;color:var(--gray);font-size:13px}
+  .note b{color:var(--ink)}
+
+  /* ---- editors / tables ---- */
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:7px 8px;font-size:13.5px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  th{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--soft);font-weight:700}
+  .matrixWrap{overflow-x:auto}
+  input[type=text],input[type=number]{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 9px;width:100%;background:#fff;color:var(--ink);min-height:40px}
+  input[type=number]{font-family:var(--mono);text-align:right}
+  input:focus{outline:2px solid #cfe0ff;border-color:#9bbcff}
+  .w-name{min-width:120px}
+  .w-num{width:78px}
+  .cellc{text-align:center}
+  .swatch{width:13px;height:13px;border-radius:4px;display:inline-block;vertical-align:-1px;margin-right:7px}
+  .mini{appearance:none;border:1px solid var(--line);background:#fff;border-radius:7px;width:34px;height:34px;cursor:pointer;font-size:15px;line-height:1;color:var(--gray)}
+  .mini:active{background:var(--line2)}
+  .mini.x{color:var(--coral)}
+  .addRow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .addRow button{appearance:none;border:1px dashed var(--line);background:var(--panel);color:var(--ink);
+    border-radius:9px;padding:9px 13px;font:inherit;font-weight:600;cursor:pointer;min-height:42px}
+  .addRow button:active{background:var(--line2)}
+  .skip{color:var(--soft)}
+  td.skipcell input{background:repeating-linear-gradient(45deg,#fafafb,#fafafb 6px,#f3f3f5 6px,#f3f3f5 12px);color:var(--soft)}
+
+  .field{display:flex;align-items:center;gap:10px;margin:8px 0}
+  .field label{font-size:13px;color:var(--gray);min-width:200px}
+  .field input{max-width:130px}
+
+  /* ---- KPI cards ---- */
+  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media(min-width:560px){.kpis{grid-template-columns:repeat(3,1fr)}}
+  .kpi{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:#fff}
+  .kpi .k{font-size:11px;color:var(--soft);font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+  .kpi .v{font-family:var(--mono);font-size:23px;font-weight:600;letter-spacing:-.02em;margin-top:3px}
+  .kpi .v small{font-size:12px;color:var(--gray);font-weight:500}
+  .kpi .s{font-size:11.5px;color:var(--gray);margin-top:2px}
+  .kpi.hot{border-color:var(--pink);box-shadow:0 0 0 3px rgba(230,0,121,.08)}
+  .kpi.hot .v{color:var(--pink)}
+
+  /* per-process result table */
+  .barcell{position:relative}
+  .bar{height:8px;border-radius:5px;background:var(--line2);overflow:hidden}
+  .bar > i{display:block;height:100%;background:var(--blue)}
+  .tagB{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:var(--pink);border-radius:5px;padding:2px 6px;margin-left:6px;vertical-align:1px}
+  .stat{font-weight:800;font-family:var(--mono)}
+  .ok{color:var(--green)} .wn{color:var(--orange)} .bd{color:var(--coral)}
+
+  /* ---- simulation ---- */
+  .simwrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+  .simctrl{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+  .simctrl button{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:9px;padding:9px 14px;font:inherit;font-weight:650;cursor:pointer;min-height:42px}
+  .simctrl button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .simctrl button:active{transform:translateY(1px)}
+  .simctrl .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .simctrl .seg button{border:0;border-radius:0;min-height:40px;color:var(--gray)}
+  .simctrl .seg button[aria-pressed="true"]{background:var(--line2);color:var(--ink)}
+  .simctrl .sp{display:flex;align-items:center;gap:8px;color:var(--gray);font-size:13px}
+  .simctrl input[type=range]{accent-color:var(--pink)}
+  .simctrl .rate{display:none;align-items:center;gap:7px;color:var(--gray);font-size:13px}
+  .simctrl .rate input{width:84px}
+  canvas{display:block;width:100%;height:auto;touch-action:none}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line2);font-size:12.5px;color:var(--gray)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+
+  .simkpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+  @media(min-width:680px){.simkpis{grid-template-columns:repeat(5,1fr)}}
+
+  /* ---- compare ---- */
+  .saverow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .saverow button{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);
+    border-radius:9px;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer;min-height:44px}
+  .saverow button:active{background:var(--line2)}
+  .cmpTbl td,.cmpTbl th{border-bottom:1px solid var(--line2)}
+  .cmpTbl td.best{background:rgba(22,163,74,.10);font-weight:700}
+  .cmpTbl td.metric{color:var(--gray);font-weight:600}
+  .cmpName{display:flex;gap:6px;align-items:center}
+  .cmpName input{padding:5px 7px;min-height:34px}
+  .clrBtn{appearance:none;border:0;background:none;color:var(--soft);cursor:pointer;font-size:18px}
+
+  details.help{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  details.help>summary{cursor:pointer;padding:12px 15px;font-weight:650;list-style:none}
+  details.help>summary::-webkit-details-marker{display:none}
+  details.help>summary::before{content:"▸ ";color:var(--soft)}
+  details.help[open]>summary::before{content:"▾ "}
+  details.help .body{padding:0 15px 14px;color:var(--gray);font-size:13.5px}
+  details.help .body ul{margin:8px 0;padding-left:18px}
+  details.help .body code{font-family:var(--mono);background:#fff;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
+  .foot{color:var(--soft);font-size:12px;text-align:center;margin-top:26px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand"><span class="dot"></span>Flowline Simulator <small>· jewelry manufacturing</small></div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true"  data-view="setup">1 · Setup</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="sim">2 · Run line</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="cmp">3 · Compare</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="sys">4 · System</button>
+    </div>
+    <div class="ioBtns">
+      <button id="btnExport" title="Download this setup as a file you can re-open later">Export</button>
+      <button id="btnImport" title="Load a setup file you saved earlier">Import</button>
+      <input id="fileIn" type="file" accept=".json,application/json" class="hidden">
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ========================= SETUP ========================= -->
+  <section id="view-setup" class="view on">
+    <div class="note" style="margin-bottom:16px">
+      <b>Placeholder numbers are loaded.</b> Everything below is editable — replace cycle times, mix %, station counts,
+      availability, performance and yield with your real values. A cycle time of <b>0</b> means that product
+      <b>skips</b> that process (its box is grey). KPIs update live as you type.
+    </div>
+
+    <div class="grid">
+      <!-- LEFT: editors -->
+      <div>
+        <div class="card">
+          <div class="head"><h2>Products on the line</h2><span class="hint">mix % must describe one line's real load</span></div>
+          <div class="body">
+            <table id="prodTbl"><thead><tr><th class="w-name">Product type</th><th class="w-num cellc">Mix&nbsp;%</th><th></th></tr></thead><tbody></tbody></table>
+            <div id="mixWarn" class="kpi s" style="margin-top:8px;color:var(--gray)"></div>
+            <div class="addRow"><button id="addProd">+ Add product</button></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Processes (boxes), in flow order</h2><span class="hint">stations = parallel operators per step</span></div>
+          <div class="body">
+            <div class="matrixWrap">
+            <table id="procTbl"><thead><tr>
+              <th class="w-name">Process</th><th class="w-num cellc" title="How many run in parallel">Stations</th>
+              <th class="w-num cellc" title="Uptime: Operating ÷ Loading time">Avail %</th>
+              <th class="w-num cellc" title="Speed vs standard cycle time">Perf %</th>
+              <th class="w-num cellc" title="First-pass yield (rework counts as loss)">Yield %</th>
+              <th class="w-num cellc" title="Setup time when switching product type">C/O min</th>
+              <th colspan="2"></th>
+            </tr></thead><tbody></tbody></table>
+            </div>
+            <div class="addRow"><button id="addProc">+ Add process</button></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Cycle time matrix</h2><span class="hint">seconds / piece · 0 = skip</span></div>
+          <div class="body matrixWrap">
+            <table id="ctTbl"><thead></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Shift &amp; demand</h2></div>
+          <div class="body">
+            <div class="field"><label for="inMin">Net available minutes / shift</label><input id="inMin" type="number" min="1" step="5" value="420"></div>
+            <div class="field"><label for="inDem">Customer demand / shift (0 = ignore takt)</label><input id="inDem" type="number" min="0" step="10" value="0"></div>
+            <div class="field"><label for="inLot">Avg lot size (pcs per run, drives changeover)</label><input id="inLot" type="number" min="0" step="10" value="150"></div>
+            <div class="field"><label for="inRate">Labor rate (THB / hr)</label><input id="inRate" type="number" min="0" step="1" value="168"></div>
+            <div class="field"><label for="inXfer">Transfer time between steps (sec)</label><input id="inXfer" type="number" min="0" step="1" value="0"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: results -->
+      <div>
+        <div class="card">
+          <div class="head"><h2>Line result</h2><span class="hint" id="taktNote"></span></div>
+          <div class="body">
+            <div class="kpis" id="kpiCards"></div>
+            <div id="bottleNote" class="note" style="margin-top:12px"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Per-process diagnosis</h2><span class="hint">utilisation when line is paced by its bottleneck</span></div>
+          <div class="body matrixWrap">
+            <table id="diagTbl"><thead><tr>
+              <th>Process</th>
+              <th class="cellc" title="Mix-weighted standard cycle time">Eff. CT</th>
+              <th class="cellc" title="Max good-attempt output of this step alone">Capacity /hr</th>
+              <th>Utilisation</th>
+              <th class="cellc" title="A × P × Q">OEE</th>
+            </tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <details class="help">
+          <summary>How the numbers are defined (open before you present)</summary>
+          <div class="body">
+            <ul>
+              <li><b>Effective cycle time</b> = Σ(mix% × that product's cycle time) ÷ stations. Mixed-model weighting — a product that skips a step adds 0.</li>
+              <li><b>Process capacity/hr</b> = (3600 ÷ eff. CT) × stations × Avail × Perf. <b>Line capacity = the slowest process (bottleneck).</b></li>
+              <li><b>Utilisation</b> = bottleneck capacity ÷ this process capacity. The bottleneck sits at 100%; low numbers = idle, over-built, or candidates to move to another line.</li>
+              <li><b>Line-balance efficiency</b> = Σ station time ÷ (active stations × longest station time). Higher = leaner / less waiting. Balance loss = 100 − this.</li>
+              <li><b>RTY</b> = Y₁ × Y₂ × … (rolled throughput yield). <b>Good output/hr</b> = line capacity × RTY.</li>
+              <li><b>Touch time</b> = sum of all cycle times for the average unit — the theoretical floor for lead time (real lead time, with queues, comes from <b>Run line</b>).</li>
+              <li><b>Cost / good pc</b> = (stations total × rate × hrs) ÷ good pcs — your cost-saving comparison metric.</li>
+              <li><b>Changeover loss</b>: runs/shift = throughput ÷ lot size; type-switches ≈ runs × (N−1)/N where N = product types on the line. Each switch costs that process its C/O minutes, lowering its availability. A line running one family (N=1) loses nothing — the core reason dedicating helps.</li>
+            </ul>
+            Reminder from your OEE rules: <b>OEE only matters at the bottleneck</b>; improving a non-bottleneck step does not raise line output.
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================= SIM ========================= -->
+  <section id="view-sim" class="view">
+    <div class="simwrap">
+      <div class="simctrl">
+        <button id="simRun" class="primary">▶ Start</button>
+        <button id="simReset">↻ Reset</button>
+        <div class="seg" role="group" aria-label="release mode">
+          <button id="modeMax"  aria-pressed="true">Max throughput</button>
+          <button id="modeRate" aria-pressed="false">Set release rate</button>
+        </div>
+        <div class="rate" id="rateBox"><span>release</span><input id="inRelease" type="number" min="1" step="10" value="200"><span>pcs/hr</span></div>
+        <div class="sp">speed <input id="inSpeed" type="range" min="2" max="120" value="30"><span id="spLbl" class="num">30×</span></div>
+      </div>
+      <canvas id="cv" width="960" height="380"></canvas>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="simkpis" id="simKpis"></div>
+
+    <div class="note" style="margin-top:14px">
+      Watch <b>where work-in-process piles up</b> — that queue marks your real bottleneck. The pink box is the bottleneck
+      predicted by the math. Buffers between steps are unlimited (push system), so the constraint shows itself as a growing
+      queue rather than as blocking upstream. Realised throughput and lead time are measured live from pieces that finish.
+    </div>
+  </section>
+
+  <!-- ========================= COMPARE ========================= -->
+  <section id="view-cmp" class="view">
+    <div class="note" style="margin-bottom:14px">
+      Set up a line on the <b>Setup</b> tab, then save it into a slot. Build your alternative layout (e.g. a dedicated
+      grinding+polishing line, or an enamel-only line) and save that too. Green = best value in that row.
+    </div>
+    <div class="saverow">
+      <button data-slot="0">Save current → A</button>
+      <button data-slot="1">Save current → B</button>
+      <button data-slot="2">Save current → C</button>
+    </div>
+    <div class="card">
+      <div class="body matrixWrap">
+        <table class="cmpTbl" id="cmpTbl"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <p class="foot">Tip: "leaner" usually shows up as higher balance efficiency, higher utilisation, lower cost/pc and shorter touch time — but always sanity-check against capacity and demand before deciding.</p>
+  </section>
+
+  <!-- ========================= SYSTEM ========================= -->
+  <section id="view-sys" class="view">
+    <div class="note" style="margin-bottom:14px">
+      Model the <b>whole factory as a network of lines</b>. Assign each process to a line (a line can do several steps),
+      set how many <b>identical copies</b> of each line you run, and give a <b>system demand</b>. Products auto-route through
+      only the lines that hold a step they use. The tool finds the <b>system constraint</b>, whether demand is met, total
+      operators, cost per good piece, and door-to-door lead time per product. Use the presets to flip between
+      <b>your current 1 mixed line × 6</b> and <b>dedicated lines</b>, then pin both to compare.
+    </div>
+    <div class="saverow">
+      <button id="preMixed">Preset · current 1 mixed line ×6</button>
+      <button id="preDed">Preset · dedicated (your example)</button>
+      <button id="autoCopies">Auto-size copies → meet demand</button>
+      <span style="flex:1;min-width:8px"></span>
+      <button id="pinA">Pin result → A</button>
+      <button id="pinB">Pin result → B</button>
+    </div>
+
+    <div class="grid">
+      <!-- LEFT: design -->
+      <div>
+        <div class="card">
+          <div class="head"><h2>Assign processes to lines</h2><span class="hint">L1, L2… are line types</span></div>
+          <div class="body matrixWrap">
+            <table id="asgTbl"><thead><tr><th>Process</th><th>Line</th></tr></thead><tbody></tbody></table>
+            <div class="field" style="margin-top:12px"><label>System demand (pcs / shift)</label><input id="sysDem" type="number" min="0" step="50"></div>
+            <div class="field"><label>Transfer + wait between lines (min)</label><input id="sysXfer" type="number" min="0" step="1"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Lines &amp; copies</h2><span class="hint">copies = identical physical lines</span></div>
+          <div class="body matrixWrap">
+            <table id="copyTbl"><thead><tr><th>Line</th><th>Steps it performs</th><th class="cellc">Copies</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: result -->
+      <div>
+        <div class="card">
+          <div class="head"><h2>System result</h2><span class="hint" id="sysFeas"></span></div>
+          <div class="body"><div class="kpis" id="sysCards"></div><div id="sysBnNote" class="note" style="margin-top:12px"></div></div>
+        </div>
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Per-line stage capacity</h2><span class="hint">load = demand vs capacity</span></div>
+          <div class="body matrixWrap">
+            <table id="lineTbl"><thead><tr><th>Line</th><th class="cellc">Vol/shift</th><th class="cellc">Cap/line</th><th class="cellc">×N</th><th class="cellc">Stage/hr</th><th>Load</th><th class="cellc">Op</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Product routes &amp; lead time</h2></div>
+          <div class="body matrixWrap">
+            <table id="routeTbl"><thead><tr><th>Product</th><th>Route</th><th class="cellc">Vol/shift</th><th class="cellc">Lead</th></tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+        <div class="card" style="margin-top:18px">
+          <div class="head"><h2>Pinned comparison</h2><span class="hint">green = better</span></div>
+          <div class="body matrixWrap"><table class="cmpTbl" id="sysCmp"><thead></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">Runs fully offline in any tablet browser · no data leaves the device · numbers are yours to set.</p>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   STATE
+============================================================ */
+const PCOL=["--p0","--p1","--p2","--p3","--p4","--p5","--p6","--p7"];
+function cssv(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+
+const state = {
+  products:[
+    {name:"Ring",     mix:30},
+    {name:"Charm",    mix:25},
+    {name:"Bracelet", mix:15},
+    {name:"Necklace", mix:15},
+    {name:"Chain",    mix:15},
+  ],
+  processes:[
+    {name:"Grinding",  m:1, a:90, p:95, y:98, co:3},
+    {name:"Polishing", m:1, a:75, p:90, y:97, co:6},
+    {name:"Assembly",  m:1, a:95, p:95, y:98, co:2},
+    {name:"Enamel-1",  m:2, a:65, p:90, y:95, co:5},
+    {name:"Enamel-2",  m:2, a:65, p:90, y:95, co:5},
+    {name:"Tumbling",  m:1, a:85, p:95, y:99, co:4},
+    {name:"Inspection",m:1, a:80, p:95, y:99, co:1},
+  ],
+  // ct[productIndex][processIndex] in seconds; 0 = skip
+  ct:[
+    [45,60,30,90,70,20,40],
+    [35,50,40,80,60,20,35],
+    [50,70,60, 0, 0,25,45],
+    [40,65,55, 0, 0,25,40],
+    [30,45, 0, 0, 0,20,30],
+  ],
+  shiftMin:420, demand:0, rate:168, xfer:0, lot:150,
+};
+function colorOf(i){return cssv(PCOL[i%PCOL.length]);}
+
+/* ============================================================
+   KPI ENGINE
+============================================================ */
+function computeKPIs(s){
+  const np=s.processes.length, npr=s.products.length;
+  const totMix=s.products.reduce((t,p)=>t+(+p.mix||0),0);
+  const prob=s.products.map(p=> totMix>0 ? (+p.mix||0)/totMix : 0);
+  const secShift=(+s.shiftMin||0)*60, hrs=secShift/3600, lot=+s.lot||0;
+
+  const proc=[];
+  for(let j=0;j<np;j++){
+    const P=s.processes[j];
+    let ctbar=0, used=false;
+    for(let i=0;i<npr;i++){ const c=+s.ct[i][j]||0; if(c>0) used=true; ctbar += prob[i]*c; }
+    const m=Math.max(1,+P.m||1);
+    const a=(+P.a||0)/100, pf=(+P.p||0)/100, q=(+P.y||0)/100;
+    const effCT = m>0 ? ctbar/m : ctbar;
+    const capBase = (ctbar>0) ? (3600/ctbar)*m*a*pf : Infinity;   // before changeover
+    proc.push({name:P.name, ctbar, effCT, m, a, pf, q, capBase, oee:a*pf*q, used, co:Math.max(0,+P.co||0)});
+  }
+  const act=proc.filter(p=>p.used);
+  const baseLine = act.length ? Math.min(...act.map(p=>p.capBase)) : 0;
+
+  // ---- changeover loss (type changes per shift) ----
+  const Nact = s.products.filter((p,i)=> (+p.mix||0)>0 && s.processes.some((_,j)=>(+s.ct[i][j]||0)>0)).length;
+  const runs = lot>0 ? (baseLine*hrs)/lot : 0;                    // production runs / shift (nameplate basis)
+  const coEvents = runs*Math.max(0,(Nact-1)/Math.max(1,Nact));    // type-change events / shift
+  proc.forEach(p=>{
+    const coLossMin = coEvents*p.co;
+    const Aco = ((+s.shiftMin||0)>0) ? Math.max(0,1-coLossMin/(+s.shiftMin)) : 1;
+    p.Aco=Aco; p.coLossPct=(1-Aco)*100;
+    p.capHr = isFinite(p.capBase) ? p.capBase*Aco : Infinity;
+  });
+
+  const lineCap = act.length ? Math.min(...act.map(p=>p.capHr)) : 0;
+  let bn=-1, bv=Infinity;
+  proc.forEach((p,j)=>{ if(p.used && p.capHr<bv){bv=p.capHr; bn=j;} });
+  proc.forEach(p=> p.util = (p.used && p.capHr>0 && isFinite(p.capHr)) ? Math.min(100, lineCap/p.capHr*100) : 0 );
+
+  const effTimes=act.map(p=>p.effCT);
+  const maxEff=effTimes.length?Math.max(...effTimes):0;
+  const sumEff=effTimes.reduce((t,x)=>t+x,0);
+  const balance = (maxEff>0 && act.length) ? sumEff/(act.length*maxEff)*100 : 0;
+
+  const rty = act.reduce((t,p)=>t*p.q,1);
+  const goodHr = lineCap*rty, goodShift = goodHr*hrs, capShift = lineCap*hrs;
+  const touch = proc.reduce((t,p)=>t+p.ctbar,0) + Math.max(0,(act.length-1))*(+s.xfer||0);
+  const totalOp = act.reduce((t,p)=>t+p.m,0);
+  const costShift = totalOp*(+s.rate||0)*hrs;
+  const costPerPc = goodShift>0 ? costShift/goodShift : 0;
+  const goodPerLaborHr = totalOp>0 ? goodHr/totalOp : 0;
+
+  let takt=0, taktOK=null;
+  if((+s.demand||0)>0){ takt = secShift/s.demand; const bnCyc = lineCap>0 ? 3600/lineCap : Infinity; taktOK = takt>=bnCyc; }
+  const bnCoPct = bn>=0 ? proc[bn].coLossPct : 0;
+
+  return {proc, act, bn, lineCap, capShift, lineCapName:bn>=0?proc[bn].name:"—",
+          balance, balanceLoss:100-balance, rty, goodHr, goodShift,
+          touch, totalOp, costShift, costPerPc, goodPerLaborHr,
+          takt, taktOK, hrs, coEvents, bnCoPct, Nact};
+}
+
+/* ============================================================
+   SETUP — editors
+============================================================ */
+const $=s=>document.querySelector(s);
+function fmt(n,d=0){ if(!isFinite(n)) return "∞"; return (+n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}); }
+
+function buildProducts(){
+  const tb=$("#prodTbl tbody"); tb.innerHTML="";
+  state.products.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><span class="swatch" style="background:${colorOf(i)}"></span>
+        <input type="text" class="w-name" value="${escA(p.name)}" data-k="name" data-i="${i}"></td>
+      <td class="cellc"><input type="number" class="w-num num" min="0" step="1" value="${p.mix}" data-k="mix" data-i="${i}"></td>
+      <td class="cellc"><button class="mini x" data-del="${i}" title="Remove" ${state.products.length<=1?"disabled":""}>✕</button></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{
+    const i=+e.target.dataset.i,k=e.target.dataset.k;
+    state.products[i][k]= k==="name"? e.target.value : (+e.target.value||0);
+    refreshKPIs();
+  }));
+  tb.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",e=>{
+    const i=+e.target.dataset.del; state.products.splice(i,1); state.ct.splice(i,1);
+    buildProducts(); buildMatrix(); refreshKPIs();
+  }));
+}
+function buildProcesses(){
+  const tb=$("#procTbl tbody"); tb.innerHTML="";
+  state.processes.forEach((p,j)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><input type="text" class="w-name" value="${escA(p.name)}" data-k="name" data-j="${j}"></td>
+      <td class="cellc"><input type="number" class="w-num num" min="1" step="1" value="${p.m}" data-k="m" data-j="${j}"></td>
+      <td class="cellc"><input type="number" class="w-num num" min="0" max="100" step="1" value="${p.a}" data-k="a" data-j="${j}"></td>
+      <td class="cellc"><input type="number" class="w-num num" min="0" max="100" step="1" value="${p.p}" data-k="p" data-j="${j}"></td>
+      <td class="cellc"><input type="number" class="w-num num" min="0" max="100" step="1" value="${p.y}" data-k="y" data-j="${j}"></td>
+      <td class="cellc"><input type="number" class="w-num num" min="0" step="0.5" value="${p.co==null?0:p.co}" data-k="co" data-j="${j}"></td>
+      <td><button class="mini" data-up="${j}" title="Move up" ${j===0?"disabled":""}>↑</button></td>
+      <td><button class="mini x" data-del="${j}" title="Remove" ${state.processes.length<=1?"disabled":""}>✕</button></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{
+    const j=+e.target.dataset.j,k=e.target.dataset.k;
+    state.processes[j][k]= k==="name"? e.target.value : (+e.target.value||0);
+    if(k==="name") buildMatrix();
+    refreshKPIs();
+  }));
+  tb.querySelectorAll("[data-up]").forEach(b=>b.addEventListener("click",e=>{
+    const j=+e.target.dataset.up; swapProc(j,j-1);
+  }));
+  tb.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",e=>{
+    const j=+e.target.dataset.del;
+    state.processes.splice(j,1); state.ct.forEach(r=>r.splice(j,1));
+    buildProcesses(); buildMatrix(); refreshKPIs();
+  }));
+}
+function swapProc(a,b){
+  [state.processes[a],state.processes[b]]=[state.processes[b],state.processes[a]];
+  state.ct.forEach(r=>{[r[a],r[b]]=[r[b],r[a]];});
+  buildProcesses(); buildMatrix(); refreshKPIs();
+}
+function buildMatrix(){
+  const head=$("#ctTbl thead"), body=$("#ctTbl tbody");
+  head.innerHTML=""; body.innerHTML="";
+  const htr=document.createElement("tr");
+  htr.innerHTML=`<th>Product \\ Process</th>`+state.processes.map(p=>`<th class="cellc">${escH(p.name)}</th>`).join("");
+  head.appendChild(htr);
+  state.products.forEach((pr,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><span class="swatch" style="background:${colorOf(i)}"></span>${escH(pr.name)}</td>`+
+      state.processes.map((_,j)=>{
+        const v=state.ct[i][j]||0;
+        return `<td class="cellc ${v===0?'skipcell':''}"><input type="number" class="w-num num" min="0" step="1" value="${v}" data-i="${i}" data-j="${j}"></td>`;
+      }).join("");
+    body.appendChild(tr);
+  });
+  body.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{
+    const i=+e.target.dataset.i,j=+e.target.dataset.j;
+    const v=+e.target.value||0; state.ct[i][j]=v;
+    e.target.closest("td").classList.toggle("skipcell",v===0);
+    refreshKPIs();
+  }));
+}
+
+/* ---- KPI rendering ---- */
+function statusClass(v,good,warn){ return v>=good?"ok":(v>=warn?"wn":"bd"); }
+function refreshKPIs(){
+  // mix warning
+  const tot=state.products.reduce((t,p)=>t+(+p.mix||0),0);
+  $("#mixWarn").textContent = Math.abs(tot-100)<0.5 ? `Mix total = ${fmt(tot)}% ✓` :
+       `Mix total = ${fmt(tot,1)}% — it's fine if not 100 (used as weights), but check it reflects one real line.`;
+
+  const k=computeKPIs(state);
+
+  const cards=[
+    {k:"Line capacity",v:fmt(k.lineCap,0),u:"pcs/hr",s:`= ${fmt(k.capShift,0)} /shift`,hot:false},
+    {k:"Good output (RTY)",v:fmt(k.goodHr,0),u:"pcs/hr",s:`RTY ${fmt(k.rty*100,1)}% · ${fmt(k.goodShift,0)}/shift`},
+    {k:"Bottleneck",v:k.lineCapName,u:"",s:k.bn>=0?`${fmt(k.proc[k.bn].capHr,0)} pcs/hr cap`:"",hot:true,small:true},
+    {k:"Line balance eff.",v:fmt(k.balance,1),u:"%",s:`balance loss ${fmt(k.balanceLoss,1)}%`},
+    {k:"Touch time",v:fmt(k.touch,0),u:"sec",s:`${fmt(k.touch/60,1)} min/pc floor`},
+    {k:"Cost / good pc",v:fmt(k.costPerPc,2),u:"THB",s:`${k.totalOp} op · ${fmt(k.goodPerLaborHr,1)} pc/labor-hr`},
+  ];
+  $("#kpiCards").innerHTML=cards.map(c=>`<div class="kpi ${c.hot?'hot':''}">
+      <div class="k">${c.k}</div>
+      <div class="v" ${c.small?'style="font-size:18px"':''}>${c.v}${c.u?` <small>${c.u}</small>`:''}</div>
+      <div class="s">${c.s||''}</div></div>`).join("");
+
+  // takt note
+  if(k.takt>0){
+    $("#taktNote").textContent = `takt ${fmt(k.takt,1)}s/pc · ${k.taktOK?'demand achievable ✓':'BELOW demand ✗'}`;
+    $("#taktNote").style.color = k.taktOK? "var(--green)":"var(--coral)";
+  } else $("#taktNote").textContent="";
+
+  // bottleneck note
+  if(k.bn>=0){
+    const slow=k.proc[k.bn];
+    const idle=k.proc.filter(p=>p.used && p.util<60).map(p=>p.name);
+    $("#bottleNote").innerHTML=`<b>${escH(slow.name)}</b> sets the pace of the whole line at <b>${fmt(slow.capHr,0)} pcs/hr</b>.`+
+      (idle.length?` Under-used (&lt;60%): <b>${idle.map(escH).join(", ")}</b> — candidates to consolidate or move to a dedicated line.`:` Stations are reasonably balanced.`)+
+      (k.coEvents>0?` <b>Changeover:</b> ~${fmt(k.coEvents,0)} type-switches/shift cost ~<b>${fmt(k.bnCoPct,0)}%</b> of capacity here (${k.Nact} product types, lot ${fmt(state.lot,0)}). Running one family per line removes most of this.`:` Set a lot size to see changeover loss.`);
+  } else $("#bottleNote").textContent="Add at least one process with a non-zero cycle time.";
+
+  // per-process table
+  const tb=$("#diagTbl tbody"); tb.innerHTML="";
+  k.proc.forEach((p,j)=>{
+    if(!p.used){
+      tb.insertAdjacentHTML("beforeend",`<tr><td>${escH(p.name)} <span class="skip">· inactive</span></td><td colspan="4" class="skip">no product uses this step</td></tr>`);
+      return;
+    }
+    const uc=statusClass(p.util,85,40);
+    tb.insertAdjacentHTML("beforeend",`<tr>
+      <td>${escH(p.name)}${j===k.bn?'<span class="tagB">BOTTLENECK</span>':''}</td>
+      <td class="cellc num">${fmt(p.effCT,1)}s</td>
+      <td class="cellc num">${fmt(p.capHr,0)}</td>
+      <td class="barcell"><div class="bar"><i style="width:${Math.min(100,p.util)}%;background:${j===k.bn?'var(--pink)':'var(--blue)'}"></i></div>
+          <span class="num ${uc}" style="font-size:12px">${fmt(p.util,0)}%</span></td>
+      <td class="cellc num ${statusClass(p.oee*100,75,55)}">${fmt(p.oee*100,0)}%</td></tr>`);
+  });
+
+  renderLegend();
+  if(sim) sim.markBottleneck(k.bn);
+}
+
+/* ============================================================
+   SIMULATION ENGINE  (discrete-time, parallel servers, push buffers)
+============================================================ */
+let sim=null;
+class Sim{
+  constructor(){ this.build(); }
+  build(){
+    const k=computeKPIs(state);
+    this.idx=[];                     // map active process -> original index
+    state.processes.forEach((p,j)=>{
+      const used=state.products.some((_,i)=>(+state.ct[i][j]||0)>0);
+      if(used) this.idx.push(j);
+    });
+    this.steps=this.idx.map(j=>({
+      j, name:state.processes[j].name,
+      m:Math.max(1,+state.processes[j].m||1),
+      a:(+state.processes[j].a||0)/100,
+      pf:(+state.processes[j].p||0)/100,
+      servers:[], queue:[], busy:0, done:0
+    }));
+    this.steps.forEach(s=>{for(let i=0;i<s.m;i++)s.servers.push({pc:null,rem:0,dur:1});});
+    this.prob=[]; let tot=state.products.reduce((t,p)=>t+(+p.mix||0),0)||1;
+    state.products.forEach((p,i)=>this.prob.push({i,c:colorOf(i),w:(+p.mix||0)/tot,name:p.name}));
+    this.bottleneck = this.idx.indexOf(k.bn);
+    this.elapsed=0; this.exited=0; this.leadSum=0; this.idc=0;
+    this.travelers=[]; this.relTimer=0; this.cap=70;
+    this.live=()=> this.steps.reduce((t,s)=>t+s.queue.length+s.servers.filter(v=>v.pc).length,0);
+    this.layout();
+  }
+  markBottleneck(origIdx){ this.bottleneck=this.idx.indexOf(origIdx); }
+  pickType(){ const r=Math.random(); let a=0; for(const t of this.prob){a+=t.w; if(r<=a) return t;} return this.prob[this.prob.length-1]||{i:0,c:"#3b82f6",name:"?"}; }
+  ctOf(type,stepIdx){ return +state.ct[type.i][this.steps[stepIdx].j]||0; }
+  // next step (>=from) that this type actually uses; returns step index or -1 (=exit)
+  nextStep(type,from){ for(let s=from;s<this.steps.length;s++){ if(this.ctOf(type,s)>0) return s; } return -1; }
+
+  release(){
+    if(this.live()>=this.cap) return;
+    const t=this.pickType();
+    const first=this.nextStep(t,0);
+    const pc={t,enter:this.elapsed,color:t.c};
+    if(first<0){ this.exited++; return; }
+    this.steps[first].queue.push(pc);
+  }
+  send(pc,fromStep){
+    const nx=this.nextStep(pc.t,fromStep+1);
+    if(nx<0){ this.exited++; this.leadSum+=(this.elapsed-pc.enter); this.idc++; return; }
+    this.steps[nx].queue.push(pc);
+    this.travelers.push({x0:this.steps[fromStep].cx,x1:this.steps[nx].cx,y:this.convY,t:0,dur:.45,color:pc.color});
+  }
+  step(dt){
+    this.elapsed+=dt;
+    // advance servers, collect finished (process later steps first so a piece can hop multiple steps in one tick)
+    for(let s=this.steps.length-1;s>=0;s--){
+      const st=this.steps[s];
+      for(const sv of st.servers){
+        if(sv.pc){ sv.rem-=dt; st.busy+=dt;
+          if(sv.rem<=0){ const pc=sv.pc; sv.pc=null; st.done++; this.send(pc,s); } }
+      }
+    }
+    // load idle servers from queues
+    for(const st of this.steps){
+      for(const sv of st.servers){
+        if(!sv.pc && st.queue.length){
+          const pc=st.queue.shift();
+          const dur=this.ctOf(pc.t, this.steps.indexOf(st));
+          sv.pc=pc; sv.dur=dur; sv.rem=dur;
+        }
+      }
+    }
+    // release
+    if(this.mode==="rate"){
+      const ia=3600/Math.max(1,this.releaseRate);
+      this.relTimer+=dt; while(this.relTimer>=ia){ this.relTimer-=ia; this.release(); }
+    } else {
+      // keep the line fed
+      let guard=0;
+      while(this.steps[0] && this.steps[0].queue.length < this.steps[0].m+1 && this.live()<this.cap && guard++<20) this.release();
+    }
+  }
+  /* layout + draw */
+  layout(){
+    const W=this.W||960, H=this.H||380;
+    const n=this.steps.length||1;
+    const padX=20, gap=14, boxW=Math.max(64,(W-padX*2-gap*(n-1))/n);
+    this.boxW=boxW; this.boxH=104; this.boxY=46;
+    this.convY=this.boxY+this.boxH+58; this.convH=30;
+    this.steps.forEach((s,i)=>{ s.x=padX+i*(boxW+gap); s.cx=s.x+boxW/2; });
+  }
+  draw(ctx){
+    const W=this.W,H=this.H, ink=cssv("--ink"),gray=cssv("--gray"),line=cssv("--line"),
+          line2=cssv("--line2"),pink=cssv("--pink"),soft=cssv("--soft");
+    ctx.clearRect(0,0,W,H);
+    // conveyor band
+    const cy=this.convY, cw=W-40;
+    ctx.fillStyle="#eef1f6"; roundRect(ctx,20,cy,cw,this.convH,8); ctx.fill();
+    ctx.save(); ctx.beginPath(); roundRect(ctx,20,cy,cw,this.convH,8); ctx.clip();
+    ctx.strokeStyle="#dfe4ee"; ctx.lineWidth=2;
+    const off=(this.elapsed*8)%24;
+    for(let x=20-24+off;x<20+cw;x+=24){ ctx.beginPath(); ctx.moveTo(x,cy); ctx.lineTo(x+12,cy+this.convH); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle=soft; ctx.font="600 11px "+cssv("--sans"); ctx.textAlign="left";
+    ctx.fillText("CONVEYOR",26,cy+this.convH/2+4);
+
+    // boxes
+    this.steps.forEach((s,i)=>{
+      const isBN=i===this.bottleneck;
+      const inServ=s.servers.filter(v=>v.pc).length;
+      ctx.fillStyle="#fff";
+      ctx.strokeStyle=isBN?pink:line; ctx.lineWidth=isBN?2.5:1.5;
+      roundRect(ctx,s.x,this.boxY,this.boxW,this.boxH,12); ctx.fill(); ctx.stroke();
+
+      // name
+      ctx.fillStyle=ink; ctx.font="650 13px "+cssv("--sans"); ctx.textAlign="center";
+      ctx.fillText(clip(ctx,s.name,this.boxW-12), s.cx, this.boxY+20);
+
+      // server dots + progress
+      const cols=Math.min(s.m,4), slotW=(this.boxW-16)/cols;
+      s.servers.forEach((sv,si)=>{
+        const cxx=s.x+8+slotW*(si%cols)+slotW/2;
+        const cyy=this.boxY+44+Math.floor(si/cols)*26;
+        ctx.beginPath(); ctx.arc(cxx,cyy,8,0,7); 
+        ctx.fillStyle= sv.pc? sv.pc.color : "#f0f1f4"; ctx.fill();
+        if(sv.pc){
+          const fr=1-Math.max(0,Math.min(1,sv.rem/sv.dur));
+          ctx.strokeStyle=isBN?pink:cssv("--blue"); ctx.lineWidth=2.5;
+          ctx.beginPath(); ctx.arc(cxx,cyy,12,-Math.PI/2,-Math.PI/2+fr*2*Math.PI); ctx.stroke();
+        }
+      });
+
+      // realised utilisation
+      const util= this.elapsed>0 ? Math.min(100, s.busy/(s.m*this.elapsed)*100) : 0;
+      ctx.fillStyle=gray; ctx.font="500 10.5px "+cssv("--sans");
+      ctx.fillText("util "+util.toFixed(0)+"%", s.cx, this.boxY+this.boxH-9);
+
+      // queue (WIP) stacked to the left of the box, on the conveyor lane
+      const q=s.queue.length;
+      const qx=s.x-2, qBase=cy-10;
+      const show=Math.min(q,10);
+      for(let d=0;d<show;d++){
+        ctx.beginPath(); ctx.arc(qx-6, qBase-d*7, 4.2,0,7);
+        ctx.fillStyle=s.queue[q-1-d]?s.queue[q-1-d].color:gray; ctx.globalAlpha=.9; ctx.fill(); ctx.globalAlpha=1;
+      }
+      if(q>0){
+        ctx.fillStyle=isBN?pink:gray; ctx.font="700 11px "+cssv("--mono"); ctx.textAlign="right";
+        ctx.fillText(q, qx-2, qBase-show*7-3);
+      }
+      // arrow to next
+      if(i<this.steps.length-1){
+        const ax=s.x+this.boxW+2, ay=this.boxY+this.boxH/2, bx=this.steps[i+1].x-2;
+        ctx.strokeStyle=line; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx-5,ay); ctx.stroke();
+        ctx.fillStyle=line; ctx.beginPath(); ctx.moveTo(bx-5,ay-4); ctx.lineTo(bx,ay); ctx.lineTo(bx-5,ay+4); ctx.fill();
+      }
+      if(isBN){ ctx.fillStyle=pink; ctx.font="800 9.5px "+cssv("--sans"); ctx.textAlign="center";
+        ctx.fillText("BOTTLENECK", s.cx, this.boxY-7); }
+    });
+
+    // travelers on conveyor
+    for(const tr of this.travelers){
+      const x=tr.x0+(tr.x1-tr.x0)*ease(tr.t);
+      ctx.beginPath(); ctx.arc(x,this.convY+this.convH/2,5,0,7); ctx.fillStyle=tr.color; ctx.fill();
+    }
+  }
+  advanceTravelers(realDt){ for(const t of this.travelers) t.t+=realDt/t.dur; this.travelers=this.travelers.filter(t=>t.t<1); }
+}
+function ease(t){ t=Math.max(0,Math.min(1,t)); return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2; }
+function roundRect(ctx,x,y,w,h,r){ r=Math.min(r,w/2,h/2); ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function clip(ctx,txt,max){ if(ctx.measureText(txt).width<=max) return txt;
+  let s=txt; while(s.length>2 && ctx.measureText(s+"…").width>max) s=s.slice(0,-1); return s+"…"; }
+
+/* ---- sim loop & controls ---- */
+let running=false, lastT=0, dt_real_last=16;
+const cv=$("#cv"), ctx=cv.getContext("2d");
+function fitCanvas(){
+  const wrap=cv.parentElement, cssW=wrap.clientWidth, cssH=Math.round(cssW*0.42);
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=cssW*dpr; cv.height=cssH*dpr; cv.style.height=cssH+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(sim){ sim.W=cssW; sim.H=cssH; sim.layout(); sim.draw(ctx); }
+}
+function ensureSim(){ if(!sim){ sim=new Sim(); sim.W=cv.parentElement.clientWidth; sim.H=Math.round(sim.W*0.42); sim.mode=mode; sim.releaseRate=+$("#inRelease").value||200; sim.layout(); } }
+function loop(ts){
+  if(!running) return;
+  if(!lastT) lastT=ts;
+  let rdt=(ts-lastT)/1000; lastT=ts; if(rdt>0.1) rdt=0.1; dt_real_last=rdt*1000;
+  const scale=+$("#inSpeed").value||30;
+  sim.step(rdt*scale);
+  sim.advanceTravelers(rdt);
+  sim.draw(ctx);
+  updateSimKpis();
+  requestAnimationFrame(loop);
+}
+function updateSimKpis(){
+  const thr= sim.elapsed>0 ? sim.exited/(sim.elapsed/3600) : 0;
+  const lead= sim.idc>0 ? sim.leadSum/sim.idc : 0;
+  const wip=sim.live();
+  const cards=[
+    {k:"Finished",v:fmt(sim.exited,0),u:"pcs"},
+    {k:"Throughput",v:fmt(thr,0),u:"pcs/hr"},
+    {k:"Avg lead time",v:fmt(lead/60,1),u:"min"},
+    {k:"WIP on line",v:fmt(wip,0),u:"pcs"},
+    {k:"Sim clock",v:fmt(sim.elapsed/60,1),u:"min"},
+  ];
+  $("#simKpis").innerHTML=cards.map(c=>`<div class="kpi"><div class="k">${c.k}</div>
+      <div class="v">${c.v} <small>${c.u}</small></div></div>`).join("");
+}
+let mode="max";
+$("#simRun").addEventListener("click",()=>{
+  ensureSim();
+  running=!running;
+  $("#simRun").textContent=running?"⏸ Pause":"▶ Start";
+  $("#simRun").classList.toggle("primary",!running);
+  if(running){ lastT=0; requestAnimationFrame(loop); }
+});
+$("#simReset").addEventListener("click",()=>{
+  running=false; $("#simRun").textContent="▶ Start"; $("#simRun").classList.add("primary");
+  sim=null; ensureSim(); fitCanvas(); updateSimKpis();
+});
+$("#modeMax").addEventListener("click",()=>setMode("max"));
+$("#modeRate").addEventListener("click",()=>setMode("rate"));
+function setMode(m){
+  mode=m;
+  $("#modeMax").setAttribute("aria-pressed",m==="max");
+  $("#modeRate").setAttribute("aria-pressed",m==="rate");
+  $("#rateBox").style.display=m==="rate"?"flex":"none";
+  if(sim){ sim.mode=m; sim.releaseRate=+$("#inRelease").value||200; }
+}
+$("#inRelease").addEventListener("input",e=>{ if(sim) sim.releaseRate=+e.target.value||200; });
+$("#inSpeed").addEventListener("input",e=>$("#spLbl").textContent=e.target.value+"×");
+
+function renderLegend(){
+  $("#legend").innerHTML = state.products.map((p,i)=>
+    `<span><i style="width:11px;height:11px;border-radius:50%;background:${colorOf(i)};display:inline-block"></i> ${escH(p.name)}</span>`
+  ).join("") + `<span style="margin-left:auto;color:var(--soft)">pink box = predicted bottleneck · stacked dots = queue (WIP)</span>`;
+}
+
+/* ============================================================
+   COMPARE
+============================================================ */
+const slots=[null,null,null]; const slotNames=["Scenario A","Scenario B","Scenario C"];
+document.querySelectorAll(".saverow button").forEach(b=>b.addEventListener("click",e=>{
+  const s=+e.target.dataset.slot;
+  slots[s]={ name:slotNames[s], snap:JSON.parse(JSON.stringify(state)), k:computeKPIs(state) };
+  renderCompare();
+}));
+function renderCompare(){
+  const cols=slots.map((s,i)=>({s,i})).filter(o=>o.s);
+  const head=$("#cmpTbl thead"), body=$("#cmpTbl tbody");
+  if(!cols.length){ head.innerHTML=""; body.innerHTML=`<tr><td class="skip" style="padding:18px">No scenarios saved yet. Configure a line on the Setup tab, then press a "Save current" button.</td></tr>`; return; }
+  head.innerHTML=`<tr><th>Metric</th>`+cols.map(o=>`<th><div class="cmpName">
+      <input type="text" value="${escA(o.s.name)}" data-slot="${o.i}">
+      <button class="clrBtn" data-clr="${o.i}" title="Clear">×</button></div></th>`).join("")+`</tr>`;
+  head.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{ slots[+e.target.dataset.slot].name=e.target.value; }));
+  head.querySelectorAll("[data-clr]").forEach(b=>b.addEventListener("click",e=>{ slots[+e.target.dataset.clr]=null; renderCompare(); }));
+
+  const rows=[
+    {m:"Line capacity (pcs/hr)",   f:k=>k.lineCap,  d:0, hi:true},
+    {m:"Good output RTY (pcs/hr)", f:k=>k.goodHr,   d:0, hi:true},
+    {m:"Capacity / shift (pcs)",   f:k=>k.capShift, d:0, hi:true},
+    {m:"Bottleneck",               f:k=>k.lineCapName, txt:true},
+    {m:"Line-balance eff. (%)",    f:k=>k.balance,  d:1, hi:true},
+    {m:"RTY (%)",                  f:k=>k.rty*100,  d:1, hi:true},
+    {m:"Touch time (min/pc)",      f:k=>k.touch/60, d:1, hi:false},
+    {m:"Operators total",          f:k=>k.totalOp,  d:0, hi:false},
+    {m:"Cost / good pc (THB)",     f:k=>k.costPerPc,d:2, hi:false},
+    {m:"Good pcs / labor-hr",      f:k=>k.goodPerLaborHr, d:1, hi:true},
+  ];
+  body.innerHTML=rows.map(r=>{
+    const vals=cols.map(o=>r.f(o.s.k));
+    let bestIdx=-1;
+    if(!r.txt){
+      const fin=vals.map(v=>isFinite(v)?v:(r.hi?-Infinity:Infinity));
+      bestIdx = r.hi ? fin.indexOf(Math.max(...fin)) : fin.indexOf(Math.min(...fin));
+      if(cols.length<2) bestIdx=-1;
+    }
+    const tds=cols.map((o,ci)=>{
+      const v=vals[ci];
+      const disp=r.txt? escH(v) : fmt(v,r.d);
+      return `<td class="num ${ci===bestIdx?'best':''}">${disp}</td>`;
+    }).join("");
+    return `<tr><td class="metric">${r.m}</td>${tds}</tr>`;
+  }).join("");
+}
+
+/* ============================================================
+   EXPORT / IMPORT
+============================================================ */
+$("#btnExport").addEventListener("click",()=>{
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="flowline_setup.json"; a.click(); URL.revokeObjectURL(a.href);
+});
+$("#btnImport").addEventListener("click",()=>$("#fileIn").click());
+$("#fileIn").addEventListener("change",e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{ try{
+      const o=JSON.parse(r.result);
+      if(!o.products||!o.processes||!o.ct) throw 0;
+      Object.assign(state,o);
+      buildProducts(); buildProcesses(); buildMatrix();
+      $("#inMin").value=state.shiftMin; $("#inDem").value=state.demand;
+      $("#inRate").value=state.rate; $("#inXfer").value=state.xfer||0;
+      sim=null; refreshKPIs();
+    }catch(err){ alert("That file could not be read as a Flowline setup."); }
+  };
+  r.readAsText(f);
+});
+
+/* ============================================================
+   shift / demand inputs + tabs + init
+============================================================ */
+$("#inMin").addEventListener("input",e=>{state.shiftMin=+e.target.value||0;refreshKPIs();});
+$("#inDem").addEventListener("input",e=>{state.demand=+e.target.value||0;refreshKPIs();});
+$("#inLot").addEventListener("input",e=>{state.lot=+e.target.value||0;refreshKPIs();});
+$("#inRate").addEventListener("input",e=>{state.rate=+e.target.value||0;refreshKPIs();});
+$("#inXfer").addEventListener("input",e=>{state.xfer=+e.target.value||0;refreshKPIs();});
+$("#addProd").addEventListener("click",()=>{
+  state.products.push({name:"New product",mix:10});
+  state.ct.push(state.processes.map(()=>30));
+  buildProducts(); buildMatrix(); refreshKPIs();
+});
+$("#addProc").addEventListener("click",()=>{
+  state.processes.push({name:"New process",m:1,a:85,p:95,y:98});
+  state.ct.forEach(r=>r.push(30));
+  buildProcesses(); buildMatrix(); refreshKPIs();
+});
+
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected","false"));
+  t.setAttribute("aria-selected","true");
+  const v=t.dataset.view;
+  document.querySelectorAll(".view").forEach(s=>s.classList.remove("on"));
+  $("#view-"+v).classList.add("on");
+  if(v==="sim"){ ensureSim(); fitCanvas(); sim.draw(ctx); updateSimKpis(); }
+  if(v==="cmp") renderCompare();
+  if(v==="sys") renderSystem();
+}));
+
+function escH(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+function escA(s){return String(s).replace(/"/g,"&quot;").replace(/&/g,"&amp;");}
+
+window.addEventListener("resize",()=>{ if($("#view-sim").classList.contains("on")) fitCanvas(); });
+
+/* ============================================================
+   SYSTEM — dedicated-line network
+============================================================ */
+state.sysCfg = state.sysCfg || { demand:1500, xfer:10, assign:[1,1,2,3,3,4,4], copies:{1:6,2:3,3:3,4:3} };
+const sysSlots=[null,null];
+function lineLabel(id){return "L"+id;}
+function normalizeAssign(){
+  const np=state.processes.length; let a=(state.sysCfg.assign||[]).slice(0,np);
+  while(a.length<np) a.push(1);
+  state.sysCfg.assign=a;
+}
+function computeSystem(s){
+  normalizeAssign();
+  const cfg=s.sysCfg, np=s.processes.length, npr=s.products.length, assign=cfg.assign;
+  const totMix=s.products.reduce((t,p)=>t+(+p.mix||0),0)||1;
+  const prob=s.products.map(p=>(+p.mix||0)/totMix);
+  const demand=+cfg.demand||0, hrs=(+s.shiftMin||0)/60, lot=+s.lot||0;
+  const vol=prob.map(pr=>pr*demand);
+  const prodRTY=s.products.map((_,i)=>{ let r=1; for(let j=0;j<np;j++) if((+s.ct[i][j]||0)>0) r*=(+s.processes[j].y||0)/100; return r; });
+
+  const ids=[...new Set(assign)].filter(id=>id>0).sort((a,b)=>a-b);
+  const lines=ids.map(id=>{
+    const pj=[]; for(let j=0;j<np;j++) if(assign[j]===id) pj.push(j);
+    const routed=[]; for(let i=0;i<npr;i++) if(pj.some(j=>(+s.ct[i][j]||0)>0)) routed.push(i);
+    const volIn=routed.reduce((t,i)=>t+vol[i],0);
+    const probL=routed.map(i=> volIn>0 ? vol[i]/volIn : 0);
+    const cells=pj.map((j)=>{
+      const P=s.processes[j]; let ctbar=0, used=false;
+      routed.forEach((i,ri)=>{ const c=+s.ct[i][j]||0; if(c>0) used=true; ctbar+=probL[ri]*c; });
+      const m=Math.max(1,+P.m||1), a=(+P.a||0)/100, pf=(+P.p||0)/100, co=Math.max(0,+P.co||0);
+      const capBase = ctbar>0 ? (3600/ctbar)*m*a*pf : Infinity;
+      const sps = ctbar>0 ? ctbar/m : 0;
+      return {name:P.name, used, capBase, sps, m, co};
+    });
+    const ops=cells.reduce((t,c)=>t+c.m,0);
+    const touch=cells.reduce((t,c)=>t+c.sps,0);
+    const copies=Math.max(1,+(cfg.copies[id]||1));
+    // changeover: per PHYSICAL line; only types routed to THIS line cause switches
+    const Nline=routed.filter(i=>vol[i]>0).length;
+    const runs = lot>0 ? (volIn/copies)/lot : 0;
+    const coEv = runs*Math.max(0,(Nline-1)/Math.max(1,Nline));
+    let perCap=Infinity, bnName="—", coPctBn=0;
+    cells.forEach(c=>{
+      const Aco = ((+s.shiftMin||0)>0) ? Math.max(0,1-coEv*c.co/(+s.shiftMin)) : 1;
+      const cap = isFinite(c.capBase) ? c.capBase*Aco : Infinity;
+      if(c.used && cap<perCap){ perCap=cap; bnName=c.name; coPctBn=(1-Aco)*100; }
+    });
+    const stageCap=isFinite(perCap)?perCap*copies:Infinity;
+    const load=(stageCap>0&&isFinite(stageCap))? volIn/(stageCap*hrs)*100 : 0;
+    return {id,pj,routed,volIn,perCap,copies,stageCap,opsTot:ops*copies,load,touch,bnName,coPctBn,coEv,Nline,
+            procNames:pj.map(j=>s.processes[j].name)};
+  });
+
+  let scale=Infinity;
+  lines.forEach(L=>{ if(L.volIn>0 && isFinite(L.stageCap)) scale=Math.min(scale, L.stageCap*hrs/L.volIn); });
+  if(!isFinite(scale)) scale=1;
+  const feasible=scale>=1, metFrac=Math.min(1,scale);
+  const sysGood=s.products.reduce((t,_,i)=> t + vol[i]*metFrac*prodRTY[i], 0);
+  const totOps=lines.reduce((t,L)=>t+L.opsTot,0);
+  const costShift=totOps*(+s.rate||0)*hrs;
+  const costPerGood= sysGood>0 ? costShift/sysGood : 0;
+  let bnLine=null,mx=-1; lines.forEach(L=>{ if(L.load>mx){mx=L.load;bnLine=L;} });
+
+  const routes=s.products.map((p,i)=>{
+    if(vol[i]<=0) return {name:p.name,seqIds:[],lead:0,vol:0};
+    const seq=lines.filter(L=>L.routed.includes(i));
+    const lead=seq.reduce((t,L)=>t+L.touch,0) + Math.max(0,seq.length-1)*(+cfg.xfer||0)*60;
+    return {name:p.name, seqIds:seq.map(L=>L.id), lead, vol:vol[i]};
+  });
+  const maxLeadMin = routes.length ? Math.max(0,...routes.map(r=>r.lead/60)) : 0;
+  return {lines,scale,feasible,sysGood,totOps,costShift,costPerGood,bnLine,routes,hrs,demand,maxLeadMin};
+}
+
+function applyDedicatedPreset(){
+  state.sysCfg.assign = state.processes.map(p=>{
+    const n=p.name.toLowerCase();
+    if(n.includes("grind")||n.includes("polish")) return 1;
+    if(n.includes("assembl")) return 2;
+    if(n.includes("enamel")) return 3;
+    return 4;
+  });
+}
+function autoSizeCopies(){
+  const hrs=(+state.shiftMin||0)/60;
+  for(let pass=0; pass<4; pass++){
+    const sy=computeSystem(state);
+    sy.lines.forEach(L=>{
+      const need=(isFinite(L.perCap)&&L.perCap>0&&L.volIn>0)? Math.ceil(L.volIn/(L.perCap*hrs)) : 1;
+      state.sysCfg.copies[L.id]=Math.max(1,need);
+    });
+  }
+}
+function renderSystem(){
+  normalizeAssign();
+  const cfg=state.sysCfg;
+  $("#sysDem").value=cfg.demand; $("#sysXfer").value=cfg.xfer;
+  // assignment dropdowns
+  const at=$("#asgTbl tbody"); at.innerHTML="";
+  state.processes.forEach((p,j)=>{
+    const opts=[0,1,2,3,4,5,6].map(id=>`<option value="${id}" ${cfg.assign[j]===id?'selected':''}>${id===0?'—':lineLabel(id)}</option>`).join("");
+    at.insertAdjacentHTML("beforeend",`<tr><td>${escH(p.name)}</td>
+      <td><select data-j="${j}" style="min-height:38px;border:1px solid var(--line);border-radius:8px;padding:6px;font:inherit">${opts}</select></td></tr>`);
+  });
+  at.querySelectorAll("select").forEach(sel=>sel.addEventListener("change",e=>{ cfg.assign[+e.target.dataset.j]=+e.target.value; renderSystem(); }));
+  // copies table (built from current line set)
+  const sy0=computeSystem(state);
+  const ct=$("#copyTbl tbody"); ct.innerHTML="";
+  sy0.lines.forEach(L=>{
+    ct.insertAdjacentHTML("beforeend",`<tr><td><b>${lineLabel(L.id)}</b></td>
+      <td class="skip" style="font-size:12.5px">${L.procNames.map(escH).join(" → ")}</td>
+      <td class="cellc"><input type="number" class="w-num num" min="1" step="1" value="${L.copies}" data-id="${L.id}"></td></tr>`);
+  });
+  ct.querySelectorAll("input").forEach(inp=>inp.addEventListener("input",e=>{ cfg.copies[+e.target.dataset.id]=Math.max(1,+e.target.value||1); recomputeSystem(); }));
+  recomputeSystem();
+}
+function recomputeSystem(){
+  const sy=computeSystem(state);
+  $("#sysFeas").textContent = sy.feasible ? `demand met ✓ · head-room ×${fmt(sy.scale,2)}` : `SHORT ✗ · meets ${fmt(sy.scale*100,0)}% of demand`;
+  $("#sysFeas").style.color = sy.feasible ? "var(--green)" : "var(--coral)";
+  const cards=[
+    {k:"Physical lines",v:fmt(sy.lines.reduce((t,L)=>t+L.copies,0),0),u:""},
+    {k:"System good output",v:fmt(sy.sysGood,0),u:"pcs/shift"},
+    {k:"Constraint line",v:sy.bnLine?lineLabel(sy.bnLine.id):"—",u:"",small:true,hot:true,s:sy.bnLine?`${fmt(sy.bnLine.load,0)}% loaded`:""},
+    {k:"Operators total",v:fmt(sy.totOps,0),u:""},
+    {k:"Cost / good pc",v:fmt(sy.costPerGood,2),u:"THB"},
+    {k:"Longest lead time",v:fmt(sy.maxLeadMin,0),u:"min"},
+  ];
+  $("#sysCards").innerHTML=cards.map(c=>`<div class="kpi ${c.hot?'hot':''}"><div class="k">${c.k}</div>
+     <div class="v" ${c.small?'style="font-size:18px"':''}>${c.v}${c.u?` <small>${c.u}</small>`:''}</div><div class="s">${c.s||''}</div></div>`).join("");
+  if(sy.bnLine){
+    $("#sysBnNote").innerHTML=`<b>${lineLabel(sy.bnLine.id)}</b> (${sy.bnLine.procNames.map(escH).join(" → ")}) is the system constraint at <b>${fmt(sy.bnLine.load,0)}% load</b>, paced by <b>${escH(sy.bnLine.bnName)}</b>`+
+      (sy.bnLine.coEv>0?` (incl. ~${fmt(sy.bnLine.coPctBn,0)}% changeover loss · ${sy.bnLine.Nline} type${sy.bnLine.Nline===1?'':'s'} on this line)`:``)+`. `+
+      (sy.feasible ? `Add a copy or rebalance here to gain head-room.` : `Add copies on this line — or move work off it — to meet demand.`);
+  } else $("#sysBnNote").textContent="Assign processes to lines to see the system constraint.";
+  const lt=$("#lineTbl tbody"); lt.innerHTML="";
+  sy.lines.forEach(L=>{
+    const lc=L.load<=85?"ok":(L.load<=100?"wn":"bd");
+    lt.insertAdjacentHTML("beforeend",`<tr>
+      <td><b>${lineLabel(L.id)}</b>${L===sy.bnLine?'<span class="tagB">CONSTRAINT</span>':''}<div class="skip" style="font-size:11px">${L.procNames.map(escH).join(", ")}</div></td>
+      <td class="cellc num">${fmt(L.volIn,0)}</td>
+      <td class="cellc num">${fmt(L.perCap,0)}</td>
+      <td class="cellc num">×${L.copies}</td>
+      <td class="cellc num">${fmt(L.stageCap,0)}</td>
+      <td class="barcell"><div class="bar"><i style="width:${Math.min(100,L.load)}%;background:${L.load>100?'var(--coral)':(L===sy.bnLine?'var(--pink)':'var(--blue)')}"></i></div>
+        <span class="num ${lc}" style="font-size:12px">${fmt(L.load,0)}%</span></td>
+      <td class="cellc num">${fmt(L.opsTot,0)}</td></tr>`);
+  });
+  const rt=$("#routeTbl tbody"); rt.innerHTML="";
+  sy.routes.forEach(r=>{ if(r.vol<=0) return;
+    rt.insertAdjacentHTML("beforeend",`<tr><td>${escH(r.name)}</td>
+      <td class="num">${r.seqIds.map(lineLabel).join(" → ")||"—"}</td>
+      <td class="cellc num">${fmt(r.vol,0)}</td>
+      <td class="cellc num">${fmt(r.lead/60,1)}m</td></tr>`);
+  });
+  renderSysCmp();
+}
+function snapSys(){
+  const sy=computeSystem(state);
+  return {lines:sy.lines.reduce((t,L)=>t+L.copies,0), good:sy.sysGood, ops:sy.totOps,
+          cost:sy.costPerGood, load:sy.bnLine?sy.bnLine.load:0, lead:sy.maxLeadMin};
+}
+function renderSysCmp(){
+  const cols=sysSlots.map((s,i)=>({s,i})).filter(o=>o.s);
+  const head=$("#sysCmp thead"), body=$("#sysCmp tbody");
+  if(!cols.length){ head.innerHTML=""; body.innerHTML=`<tr><td class="skip" style="padding:14px">Pin two designs (A/B) to compare — e.g. current mixed vs dedicated.</td></tr>`; return; }
+  const nm=["A","B"];
+  head.innerHTML=`<tr><th>Metric</th>`+cols.map(o=>`<th>Design ${nm[o.i]}</th>`).join("")+`</tr>`;
+  const rows=[
+    {m:"Physical lines",   f:s=>s.lines,d:0,hi:false},
+    {m:"System good/shift",f:s=>s.good, d:0,hi:true},
+    {m:"Operators total",  f:s=>s.ops,  d:0,hi:false},
+    {m:"Cost/good pc THB", f:s=>s.cost, d:2,hi:false},
+    {m:"Constraint load %",f:s=>s.load, d:0,hi:false},
+    {m:"Longest lead min", f:s=>s.lead, d:0,hi:false},
+  ];
+  body.innerHTML=rows.map(r=>{
+    const vals=cols.map(o=>r.f(o.s));
+    let best=-1; if(cols.length>1){ const fin=vals.map(v=>isFinite(v)?v:(r.hi?-Infinity:Infinity)); best=r.hi?fin.indexOf(Math.max(...fin)):fin.indexOf(Math.min(...fin)); }
+    return `<tr><td class="metric">${r.m}</td>`+cols.map((o,ci)=>`<td class="num ${ci===best?'best':''}">${fmt(vals[ci],r.d)}</td>`).join("")+`</tr>`;
+  }).join("");
+}
+$("#preMixed").addEventListener("click",()=>{ const np=state.processes.length; state.sysCfg.assign=Array(np).fill(1); state.sysCfg.copies={1:6}; renderSystem(); });
+$("#preDed").addEventListener("click",()=>{ applyDedicatedPreset(); autoSizeCopies(); renderSystem(); });
+$("#autoCopies").addEventListener("click",()=>{ autoSizeCopies(); renderSystem(); });
+$("#pinA").addEventListener("click",()=>{ sysSlots[0]=snapSys(); renderSysCmp(); });
+$("#pinB").addEventListener("click",()=>{ sysSlots[1]=snapSys(); renderSysCmp(); });
+$("#sysDem").addEventListener("input",e=>{ state.sysCfg.demand=+e.target.value||0; recomputeSystem(); });
+$("#sysXfer").addEventListener("input",e=>{ state.sysCfg.xfer=+e.target.value||0; recomputeSystem(); });
+
+/* boot */
+buildProducts(); buildProcesses(); buildMatrix(); refreshKPIs(); setMode("max");
+</script>
+</body>
+</html>

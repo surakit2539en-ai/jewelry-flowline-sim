@@ -1,0 +1,3512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flowline Simulator · jewelry manufacturing</title>
+<style>
+/* ============================================================
+   Brand tokens — Pandora palette (CLAUDE.md §7)
+   Pink = ONE accent (bottleneck call-out only).
+   Secondary palette (chart only): coral, orange, cream, green, teal, purple.
+   No gradients, no shadows, no 3D. Flat only.
+============================================================ */
+:root {
+  --white:  #FFFFFF;
+  --black:  #000000;
+  --pink:   #FFCAD4;   /* ACCENT: bottleneck highlight — max one element per view */
+  --gray:   #B7B8B9;   /* gridlines, axes, dividers, secondary text */
+  /* chart palette — never as bg, header, or body text */
+  --coral:  #F97C89;
+  --orange: #FEAD77;
+  --cream:  #F5E1A4;
+  --green:  #9EB356;
+  --teal:   #58A7AF;
+  --purple: #635C8A;
+}
+
+/* ── Reset & base ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; height: 100%; }
+body {
+  font-family: 'Gotham','Montserrat','Proxima Nova','Helvetica Neue',Arial,sans-serif;
+  background: var(--white);
+  color: var(--black);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Header ───────────────────────────────────────────────── */
+#hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  height: 52px;
+  border-bottom: 1px solid #e4e4e4;
+  flex-shrink: 0;
+  background: var(--white);
+}
+.brand {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--black);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.brand-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gray);
+  letter-spacing: 0;
+}
+.hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-text {
+  font-size: 12px;
+  color: var(--gray);
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Three-region layout ──────────────────────────────────── */
+#layout {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── Controls panel (left) ────────────────────────────────── */
+#ctrl-panel {
+  width: 268px;
+  flex-shrink: 0;
+  border-right: 1px solid #ebebeb;
+  overflow-y: auto;
+  padding: 14px 14px 20px;
+  background: #fafafa;
+}
+#ctrl-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* ── Main area (center + right) ───────────────────────────── */
+#main-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* ── Animation canvas ─────────────────────────────────────── */
+#canvas-wrap {
+  border-bottom: 1px solid #ebebeb;
+  flex-shrink: 0;
+  background: #fff;
+}
+#anim-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: #fafafa;
+  border-bottom: 1px solid #ebebeb;
+  flex-wrap: nowrap;
+}
+/* Animation speed buttons */
+.anim-speed {
+  min-width: 32px;
+  text-align: center;
+  font-weight: 400;
+}
+.anim-speed.active,
+.anim-speed[style*="font-weight: 700"] {
+  border-color: #000;
+  font-weight: 700 !important;
+}
+/* Progress bar */
+#anim-progress-wrap {
+  flex: 1;
+  height: 4px;
+  background: #ebebeb;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-left: 6px;
+  min-width: 60px;
+}
+#anim-progress {
+  height: 100%;
+  width: 0%;
+  background: var(--teal);
+  border-radius: 2px;
+  transition: width 0.08s linear;
+}
+/* Canvas SVG host */
+#canvas-svg-host {
+  line-height: 0;     /* no phantom whitespace below SVG */
+}
+#canvas-svg-host svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 160px;
+  max-height: 220px;
+}
+
+/* ── Readout (KPIs + chart) ───────────────────────────────── */
+#readout {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+}
+
+/* ── KPI grid ─────────────────────────────────────────────── */
+#kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 10px;
+}
+
+/* ── KPI card ─────────────────────────────────────────────── */
+.kpi-card {
+  border: 1px solid #e6e6e6;
+  border-radius: 6px;
+  padding: 11px 13px;
+  background: var(--white);
+  position: relative;
+  cursor: default;
+  user-select: none;
+}
+.kpi-card.bottleneck {
+  border-color: var(--pink);
+  background: #fff9fb;
+}
+.kpi-label {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--gray);
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+.kpi-value {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--black);
+  word-break: break-all;
+}
+.kpi-unit {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--gray);
+  margin-left: 2px;
+}
+.kpi-sub {
+  font-size: 10.5px;
+  color: var(--gray);
+  margin-top: 4px;
+  line-height: 1.3;
+}
+.kpi-badge {
+  position: absolute;
+  top: 8px; right: 9px;
+  font-size: 9px;
+  background: var(--pink);
+  color: var(--black);
+  padding: 2px 5px;
+  border-radius: 3px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+/* Tooltip via CSS ::after — plain one-line meaning per §6 */
+.kpi-card[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 220px;
+  background: var(--black);
+  color: var(--white);
+  font-size: 11px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  z-index: 200;
+  line-height: 1.5;
+  pointer-events: none;
+  white-space: normal;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+}
+
+/* ── Chart section ────────────────────────────────────────── */
+#chart-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#chart-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.chart-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--gray);
+}
+#chart-host {
+  min-height: 160px;
+}
+/* Show-all 2×2 grid */
+.showall-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.showall-cell {
+  border: 1px solid #ebebeb;
+  border-radius: 5px;
+  padding: 8px 10px;
+  background: var(--white);
+}
+.chart-mini-title {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--gray);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* ── Buttons ──────────────────────────────────────────────── */
+.btn-primary {
+  background: var(--black);
+  color: var(--white);
+  border: none;
+  border-radius: 4px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  transition: background 0.12s;
+}
+.btn-primary:hover { background: #2a2a2a; }
+.btn-primary:disabled { background: var(--gray); cursor: not-allowed; }
+.btn-secondary {
+  background: var(--white);
+  color: var(--black);
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s;
+}
+.btn-secondary:hover { border-color: var(--black); }
+.btn-sm { padding: 5px 9px; font-size: 11px; }
+
+/* ── Controls styling ─────────────────────────────────────── */
+.ctrl-section {
+  padding: 10px 0 8px;
+}
+.ctrl-section-title {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--gray);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.ctrl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 9px;
+}
+.ctrl-field label {
+  font-size: 11px;
+  color: #555;
+}
+.ctrl-field input,
+.ctrl-field select {
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 5px 7px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: var(--white);
+  color: var(--black);
+  width: 100%;
+}
+.ctrl-field input:focus,
+.ctrl-field select:focus {
+  outline: 2px solid var(--black);
+  outline-offset: 1px;
+}
+.ctrl-radio-group {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ctrl-radio-opt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: var(--white);
+  transition: border-color 0.1s;
+}
+.ctrl-radio-opt:has(input:checked) {
+  border-color: var(--black);
+  font-weight: 600;
+}
+.ctrl-divider {
+  border: none;
+  border-top: 1px solid #ebebeb;
+  margin: 2px 0 0;
+}
+
+/* Station table in controls */
+.station-col-head {
+  display: grid;
+  grid-template-columns: 82px 42px 42px;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+.station-col-head span {
+  font-size: 9.5px;
+  color: var(--gray);
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.station-col-head span:first-child { text-align: left; }
+.station-row {
+  display: grid;
+  grid-template-columns: 82px 42px 42px;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 5px;
+  padding: 2px 3px;
+  border-radius: 3px;
+}
+.station-row.bn-row {
+  background: #fff9fb;
+  outline: 1px solid var(--pink);
+}
+.stn-name {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-row.bn-row .stn-name {
+  font-weight: 700;
+}
+.station-row input {
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 4px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  text-align: center;
+  width: 100%;
+  background: var(--white);
+}
+.station-row input:focus {
+  outline: 1px solid var(--black);
+}
+
+/* SKU table */
+.sku-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+.sku-table th {
+  text-align: left;
+  padding: 3px 5px;
+  border-bottom: 1px solid #e4e4e4;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gray);
+  font-weight: 600;
+}
+.sku-table td {
+  padding: 2px 5px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+/* Add SKU form */
+.add-sku-form {
+  background: #fafafa;
+  border: 1px solid #e4e4e4;
+  border-radius: 5px;
+  padding: 10px;
+  margin-top: 8px;
+  font-size: 11px;
+}
+.add-sku-form .form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.add-sku-form .form-grid .full {
+  grid-column: 1 / -1;
+}
+.add-sku-form label {
+  display: block;
+  font-size: 9.5px;
+  color: var(--gray);
+  margin-bottom: 2px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.add-sku-form input,
+.add-sku-form select {
+  font-family: inherit;
+  font-size: 11px;
+  padding: 4px 5px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  width: 100%;
+  background: var(--white);
+}
+.add-sku-form .form-actions {
+  display: flex;
+  gap: 5px;
+}
+
+/* Running state */
+body.running .btn-primary { background: var(--gray); cursor: wait; }
+body.running #status-text { color: var(--black); font-weight: 600; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ddd; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gray); }
+
+/* ── Compare section ──────────────────────────────────────── */
+.compare-section {
+  border: 1px solid #e6e6e6;
+  border-radius: 6px;
+  padding: 14px 16px;
+  background: var(--white);
+}
+.compare-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.compare-title {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--gray);
+  font-weight: 700;
+}
+.cmp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin-bottom: 14px;
+}
+.cmp-table th {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-weight: 700;
+  color: var(--gray);
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid #e6e6e6;
+}
+.cmp-th-mixed { color: var(--teal); }
+.cmp-th-ded   { color: var(--purple); }
+.cmp-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #f4f4f4;
+  vertical-align: top;
+  line-height: 1.35;
+}
+.cmp-label {
+  color: #555;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 100px;
+}
+.cmp-mixed { color: #2a7a80; }   /* teal-dark */
+.cmp-ded   { color: #4a4070; }   /* purple-dark */
+.cmp-sub-title {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--gray);
+  font-weight: 700;
+  margin-bottom: 6px;
+  margin-top: 2px;
+}
+.cmp-type-table { margin-bottom: 12px; }
+.cmp-type-table td { font-size: 11px; }
+.cmp-total td { font-size: 11px; border-top: 1px solid #e0e0e0; }
+.cmp-callout {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #fafafa;
+  border-left: 3px solid #e6e6e6;
+  border-radius: 0 4px 4px 0;
+  padding: 9px 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #444;
+}
+.cmp-callout-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  color: var(--gray);
+  margin-top: 1px;
+}
+
+/* ── Responsive ───────────────────────────────────────────── */
+@media (max-width: 860px) {
+  #layout { flex-direction: column; overflow: auto; }
+  body { overflow: auto; }
+  #ctrl-panel { width: 100%; height: auto; border-right: none; border-bottom: 1px solid #ebebeb; }
+  #main-area { overflow: visible; }
+  #readout { overflow: visible; }
+  .showall-grid { grid-template-columns: 1fr; }
+}
+
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="brand"><span class="brand-dot"></span>Flowline Simulator<span class="brand-sub"> · jewelry manufacturing</span></div>
+  <div class="hdr-actions">
+    <span id="status-text" class="status-text">Ready</span>
+    <button id="btn-import-csv" class="btn-secondary btn-sm" title="Import SKU list from CSV">Import CSV</button>
+    <button id="btn-load-json"  class="btn-secondary btn-sm" title="Load saved scenario JSON">Load JSON</button>
+    <button id="btn-save-json"  class="btn-secondary btn-sm" title="Save current scenario to JSON">Save JSON</button>
+    <button id="btn-reset" class="btn-secondary">Reset</button>
+    <button id="btn-run" class="btn-primary">Run simulation</button>
+  </div>
+</header>
+<!-- Hidden file inputs for FileReader — never shown, triggered programmatically -->
+<input type="file" id="csv-file-input"  accept=".csv"  style="display:none">
+<input type="file" id="json-file-input" accept=".json" style="display:none">
+<div id="layout">
+  <aside id="ctrl-panel"><div id="ctrl-content"></div></aside>
+  <div id="main-area">
+    <div id="canvas-wrap">
+      <div id="anim-controls">
+        <button id="anim-play" class="btn-secondary btn-sm" disabled>&#9654; Play</button>
+        <button id="anim-rst"  class="btn-secondary btn-sm" disabled>&#8617; Restart</button>
+        <button class="btn-secondary btn-sm anim-speed" data-speed="2"  title="1&#215; speed — 1 sim-week &#8776; 21 s">1&#215;</button>
+        <button class="btn-secondary btn-sm anim-speed" data-speed="8"  title="4&#215; speed — 1 sim-week &#8776; 5 s">4&#215;</button>
+        <button class="btn-secondary btn-sm anim-speed" data-speed="32" title="16&#215; speed — 1 sim-week &#8776; 1.3 s">16&#215;</button>
+        <div id="anim-progress-wrap" title="Simulation progress">
+          <div id="anim-progress"></div>
+        </div>
+      </div>
+      <div id="canvas-svg-host"></div>
+    </div>
+    <div id="readout">
+      <div id="kpi-grid"></div>
+      <div id="chart-section">
+        <div id="chart-toolbar">
+          <span class="chart-label">Per-process</span>
+          <select id="chart-metric">
+            <option value="util">Utilisation %</option>
+            <option value="oee">OEE %</option>
+            <option value="wip">WIP (est. entities)</option>
+            <option value="tp">Throughput / Capacity (pcs/hr)</option>
+          </select>
+          <button id="btn-showall" class="btn-secondary btn-sm">Show all</button>
+        </div>
+        <div id="chart-host"></div>
+      </div>
+      <div id="compare-host"></div>
+    </div>
+  </div>
+</div>
+<script>
+/* === src/00-core/00-namespace.js === */
+// First file loaded — initialises the global namespace.
+// Must sort before all other src/ files (numeric prefix '00' < any letter).
+window.FS = {};
+
+
+/* === src/00-core/clock.js === */
+// Simulated-time clock backed by a PQueue.
+// Returns a clock object; the engine owns one per replication.
+FS.createClock = function(pqueue) {
+  var _now = 0;
+  return {
+    now:       function()    { return _now; },
+    schedule:  function(evt) { pqueue.push(evt); },
+    advance:   function()    {
+      var evt = pqueue.pop();
+      if (evt !== undefined) _now = evt.time;
+      return evt;
+    },
+    hasEvents: function()    { return pqueue.size() > 0; }
+  };
+};
+
+
+/* === src/00-core/namespace.js === */
+// Idempotent guard — 00-namespace.js runs first in sorted build order.
+window.FS = window.FS || {};
+
+
+/* === src/00-core/pqueue.js === */
+// Binary min-heap priority queue ordered by event.time.
+FS.PQueue = function() {
+  this._h = [];
+};
+
+FS.PQueue.prototype.size = function() { return this._h.length; };
+FS.PQueue.prototype.peek = function() { return this._h[0]; };
+
+FS.PQueue.prototype.push = function(item) {
+  this._h.push(item);
+  this._up(this._h.length - 1);
+};
+
+FS.PQueue.prototype.pop = function() {
+  var h = this._h, top = h[0], last = h.pop();
+  if (h.length > 0) { h[0] = last; this._down(0); }
+  return top;
+};
+
+FS.PQueue.prototype._up = function(i) {
+  var h = this._h;
+  while (i > 0) {
+    var p = (i - 1) >> 1;
+    if (h[p].time <= h[i].time) break;
+    var tmp = h[p]; h[p] = h[i]; h[i] = tmp;
+    i = p;
+  }
+};
+
+FS.PQueue.prototype._down = function(i) {
+  var h = this._h, n = h.length;
+  for (;;) {
+    var s = i, l = 2*i+1, r = l+1;
+    if (l < n && h[l].time < h[s].time) s = l;
+    if (r < n && h[r].time < h[s].time) s = r;
+    if (s === i) break;
+    var tmp = h[s]; h[s] = h[i]; h[i] = tmp;
+    i = s;
+  }
+};
+
+
+/* === src/00-core/random.js === */
+// Mulberry32 seeded PRNG — same seed → identical sequence on every platform.
+FS.mulberry32 = function(seed) {
+  var s = seed >>> 0;
+  return function() {
+    s = (s + 0x6D2B79F5) >>> 0;
+    var t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+// Triangular distribution — natural for hand/assembly CTs (optimistic/typical/pessimistic).
+FS.triangular = function(rng, lo, mode, hi) {
+  var u = rng();
+  var fc = (mode - lo) / (hi - lo);
+  if (u < fc) return lo + Math.sqrt(u * (hi - lo) * (mode - lo));
+  return hi - Math.sqrt((1 - u) * (hi - lo) * (hi - mode));
+};
+
+// Truncated normal (Box-Muller, truncated at 0) — for right-skewed alternatives.
+FS.normalPositive = function(rng, mean, sd) {
+  var v;
+  do {
+    var u1 = rng(), u2 = rng();
+    v = mean + sd * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  } while (v <= 0);
+  return v;
+};
+
+// Lognormal — for right-skewed enamel hand work in advanced settings.
+FS.lognormal = function(rng, mean, sd) {
+  var sigma2 = Math.log(1 + (sd / mean) * (sd / mean));
+  var mu = Math.log(mean) - sigma2 / 2;
+  var sigma = Math.sqrt(sigma2);
+  var u1 = rng(), u2 = rng();
+  var z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  return Math.exp(mu + sigma * z);
+};
+
+// ct_variability → triangular spread as ±fraction of mode.
+FS.CT_VARIABILITY = { low: 0.10, med: 0.20, high: 0.35 };
+
+// Sample one CT from mode + variability level. dist = 'triangular'|'normal'|'lognormal'.
+FS.sampleCT = function(rng, mode, variability, dist) {
+  dist = dist || 'triangular';
+  var spread = FS.CT_VARIABILITY[variability] || FS.CT_VARIABILITY.med;
+  var lo = Math.max(0.001, mode * (1 - spread));
+  var hi = mode * (1 + spread);
+  if (dist === 'normal')    return FS.normalPositive(rng, mode, mode * spread / 3);
+  if (dist === 'lognormal') return FS.lognormal(rng, mode, mode * spread / 3);
+  return FS.triangular(rng, lo, mode, hi);
+};
+
+// Changeover time sampler — default Triangular(2, 5, 10) min.
+FS.sampleChangeover = function(rng, lo, mode, hi) {
+  lo   = lo   !== undefined ? lo   : 2;
+  mode = mode !== undefined ? mode : 5;
+  hi   = hi   !== undefined ? hi   : 10;
+  return FS.triangular(rng, lo, mode, hi);
+};
+
+
+/* === src/10-model/layout.js === */
+// Default station coordinates — straight line, 150 units between stations.
+// x,y editable in UI (Phase 3). Drag optional, numeric input mandatory (§6).
+FS.STATION_LAYOUT = [
+  { stationId: 0, x: 100,  y: 300 },  // Grinding
+  { stationId: 1, x: 250,  y: 300 },  // Polishing
+  { stationId: 2, x: 400,  y: 300 },  // Assembly
+  { stationId: 3, x: 550,  y: 300 },  // Enamel-1
+  { stationId: 4, x: 700,  y: 300 },  // Enamel-2
+  { stationId: 5, x: 850,  y: 300 },  // Tumbling
+  { stationId: 6, x: 1000, y: 300 },  // Inspection
+];
+
+FS.euclideanDist = function(a, b) {
+  var dx = a.x - b.x, dy = a.y - b.y;
+  return Math.sqrt(dx*dx + dy*dy);
+};
+
+FS.manhattanDist = function(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+};
+
+// travel_time = distance(from, to) / speed.
+// fromId = -1 means entity enters from outside the line → 0 travel to first station.
+FS.travelTime = function(fromId, toId, speed, metric) {
+  if (fromId < 0) return 0;
+  speed  = speed  || FS.TRANSPORT_SPEED;
+  metric = metric || 'euclidean';
+  var a = FS.STATION_LAYOUT[fromId];
+  var b = FS.STATION_LAYOUT[toId];
+  if (!a || !b) return 0;
+  var d = metric === 'manhattan' ? FS.manhattanDist(a, b) : FS.euclideanDist(a, b);
+  return d / speed;
+};
+
+
+/* === src/10-model/processes.js === */
+// Seven-station line definition. All numeric defaults are editable in the UI (Phase 3).
+// Enamel-1 and Enamel-2 are SEQUENTIAL coats, each with c=2 parallel servers.
+// If floor reality is parallel-alternative routing, ask before re-modeling.
+FS.STATIONS = [
+  { id: 0, name: 'Grinding',   servers: 1, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.00 },
+  { id: 1, name: 'Polishing',  servers: 1, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.00 },
+  { id: 2, name: 'Assembly',   servers: 1, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.00 },
+  { id: 3, name: 'Enamel-1',   servers: 2, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.00 },
+  { id: 4, name: 'Enamel-2',   servers: 2, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.00 },
+  { id: 5, name: 'Tumbling',   servers: 1, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.00 },
+  { id: 6, name: 'Inspection', servers: 1, coMin: 2, coMode: 5, coMax: 10, defectRate: 0.02 },
+];
+
+// Gross available time per day. Net = Gross minus breaks/downtime (Phase 2 distinguishes these).
+FS.SHIFT_MIN      = 510;  // 8.5 hr × 60 — plan basis, gross
+FS.DAYS_PER_WEEK  = 5;
+FS.SIM_PERIOD     = FS.SHIFT_MIN * FS.DAYS_PER_WEEK;  // 2550 min = one work-week
+
+FS.TRANSPORT_SPEED = 20;  // distance-units per minute (global default, editable)
+
+
+/* === src/10-model/skus.js === */
+FS.PRODUCT_TYPES = ['ring', 'charm', 'bracelet', 'necklace', 'chain'];
+
+// CSV column → station index mapping (must stay aligned with FS.STATIONS order).
+FS.CT_COLUMNS = [
+  'ct_grinding', 'ct_polishing', 'ct_assembly',
+  'ct_enamel1', 'ct_enamel2', 'ct_tumbling', 'ct_inspection'
+];
+
+// Parse one CSV row-object into a SKU record.
+FS.parseSKURow = function(row) {
+  var cts = FS.CT_COLUMNS.map(function(col) { return parseFloat(row[col]) || 0; });
+  return {
+    id:         (row.sku_id       || '').trim(),
+    type:       (row.product_type || '').trim().toLowerCase(),
+    weeklyQty:  parseInt(row.weekly_qty, 10) || 0,
+    cts:        cts,                              // [min/piece] for stations 0–6; 0 = skip
+    variability:(row.ct_variability || 'med').trim()
+  };
+};
+
+// Parse a full CSV string (header row + data rows).
+FS.parseCSV = function(text) {
+  var lines = text.trim().split(/\r?\n/);
+  var headers = lines[0].split(',').map(function(h) { return h.trim(); });
+  return lines.slice(1).filter(function(l) { return l.trim(); }).map(function(line) {
+    var vals = line.split(',').map(function(v) { return v.trim(); });
+    var row = {};
+    headers.forEach(function(h, i) { row[h] = vals[i] || ''; });
+    return FS.parseSKURow(row);
+  });
+};
+
+// Built-in 12-SKU sample — all 5 types, demonstrating skip routes.
+// CTs in minutes/piece. Chains skip Assembly+Enamel. Bracelets/Necklaces skip Enamel.
+// Utilisation profile (analytical): Assembly ~62% (bottleneck), Enamel-1 ~49%, Polishing ~50%.
+FS.SAMPLE_CSV = [
+  'sku_id,product_type,weekly_qty,ct_grinding,ct_polishing,ct_assembly,ct_enamel1,ct_enamel2,ct_tumbling,ct_inspection,ct_variability',
+  'S001,ring,80,1.5,2.5,3.5,8.0,7.0,0.5,1.5,med',
+  'S002,ring,60,1.3,2.0,3.0,7.5,6.5,0.5,1.4,med',
+  'S003,charm,70,1.2,1.8,3.0,6.5,5.5,0.5,1.2,med',
+  'S004,charm,50,1.3,1.9,3.0,6.0,5.0,0.6,1.3,high',
+  'S005,bracelet,30,1.8,2.8,4.0,0,0,0.7,1.6,med',
+  'S006,bracelet,25,2.0,3.0,3.5,0,0,0.8,1.5,low',
+  'S007,necklace,40,1.5,2.5,4.0,0,0,0.6,1.4,med',
+  'S008,necklace,35,1.6,2.3,3.5,0,0,0.6,1.3,low',
+  'S009,chain,60,1.1,1.6,0,0,0,0.5,1.0,low',
+  'S010,chain,55,1.2,1.7,0,0,0,0.6,1.1,low',
+  'S011,ring,45,1.6,2.6,3.5,8.5,7.2,0.5,1.6,high',
+  'S012,charm,40,1.3,1.9,3.0,7.0,6.0,0.6,1.3,med'
+].join('\n');
+
+FS.loadSampleSKUs = function() { return FS.parseCSV(FS.SAMPLE_CSV); };
+
+
+/* === src/20-engine/engine.js === */
+// Discrete-event simulation engine — one replication.
+//
+// Event types:
+//   ARRIVAL    entity enters system; routes to first station
+//   TRAVEL_END entity reaches a station after in-transit travel
+//   SERVICE_END entity finishes service; server released; entity routes onward
+//
+// Changeover (type-switch) is folded into service duration:
+//   total_duration = changeover_time (if type differs) + sampled_CT
+// Both count as server busy time (→ Availability loss in OEE, Phase 2).
+//
+// Returns: { completedEntities, allEntities, stations, tSim }
+
+FS.runEngine = function(skus, config) {
+  var seed          = config.seed          || 42;
+  var tSim          = config.tSim          || FS.SIM_PERIOD;
+  var dist          = config.dist          || 'triangular';
+  var transportSpeed= config.transportSpeed|| FS.TRANSPORT_SPEED;
+  var distMetric    = config.distMetric    || 'euclidean';
+
+  var rng     = FS.mulberry32(seed);
+  var pq      = new FS.PQueue();
+  var clock   = FS.createClock(pq);
+  var stations= FS.STATIONS.map(function(p) { return FS.createStation(p); });
+
+  var completedEntities = [];
+  var allEntities       = [];   // every entity that arrived (set in ARRIVAL handler)
+  var entityId          = 0;
+
+  // Schedule uniform arrivals for each SKU over [0, tSim).
+  skus.forEach(function(sku) {
+    var n = sku.weeklyQty;
+    if (n <= 0) return;
+    var interval = tSim / n;
+    for (var k = 0; k < n; k++) {
+      var t = interval * k;
+      var entity = FS.createEntity(entityId++, sku);
+      // enterTime set on ARRIVAL fire — entities past tSim never fire
+      clock.schedule({ time: t, type: 'ARRIVAL', entity: entity });
+    }
+  });
+
+  // ── inner helpers (closures capture rng, stations, clock, tSim) ───────────
+
+  function startService(entity, stationId, serverIdx, now) {
+    var station  = stations[stationId];
+    var sv       = station.servers[serverIdx];
+    var routePos = entity.routePos;
+    var ctMode   = entity.ctModes[routePos];
+
+    var coDur = 0;
+    if (!config.noChangeover && FS.isChangeover(sv, entity)) {
+      coDur = FS.triangular(rng, station.coMin, station.coMode, station.coMax);
+      sv.changeoverTime += coDur;
+    }
+    var serviceDur = FS.sampleCT(rng, ctMode, entity.variability, dist);
+    var totalDur   = coDur + serviceDur;
+
+    sv.busyTime       += totalDur;
+    sv.lastType        = entity.type;
+    station.totalServiceTime += serviceDur;
+
+    var arriveAt = entity._pendingArriveTime !== undefined ? entity._pendingArriveTime : now;
+    entity.history.push({
+      stIdx:       stationId,
+      arriveTime:  arriveAt,
+      seizeTime:   now,
+      startTime:   now + coDur,
+      finishTime:  now + totalDur
+    });
+    delete entity._pendingArriveTime;
+
+    clock.schedule({
+      time:      now + totalDur,
+      type:      'SERVICE_END',
+      entity:    entity,
+      stationId: stationId,
+      serverIdx: serverIdx
+    });
+  }
+
+  function routeNext(entity, now) {
+    entity.routePos++;
+    if (entity.routePos >= entity.routing.length) {
+      entity.exitTime = now;
+      completedEntities.push(entity);
+      return;
+    }
+    var prevId = entity.routing[entity.routePos - 1];
+    var nextId = entity.routing[entity.routePos];
+    var tt = FS.travelTime(prevId, nextId, transportSpeed, distMetric);
+    var arriveAt = now + tt;
+    entity._pendingArriveTime = arriveAt;
+    clock.schedule({ time: arriveAt, type: 'TRAVEL_END', entity: entity, stationId: nextId });
+  }
+
+  // ── main event loop ────────────────────────────────────────────────────────
+
+  while (clock.hasEvents()) {
+    var evt = clock.advance();
+    if (evt.time > tSim) break;
+    var now = evt.time;
+
+    if (evt.type === 'ARRIVAL') {
+      var entity = evt.entity;
+      entity.enterTime = now;
+      allEntities.push(entity);
+
+      if (entity.routing.length === 0) {
+        // SKU with all-zero CTs — exits immediately (shouldn't appear in valid data)
+        entity.exitTime = now;
+        completedEntities.push(entity);
+        continue;
+      }
+      // Route to first station — no travel from outside line
+      entity.routePos = 0;
+      entity._pendingArriveTime = now;
+      clock.schedule({ time: now, type: 'TRAVEL_END', entity: entity, stationId: entity.routing[0] });
+    }
+
+    else if (evt.type === 'TRAVEL_END') {
+      var entity    = evt.entity;
+      var stationId = evt.stationId;
+      var station   = stations[stationId];
+      var serverIdx = FS.seizeServer(station, entity);
+      if (serverIdx >= 0) {
+        startService(entity, stationId, serverIdx, now);
+      } else {
+        entity._pendingArriveTime = now;
+        FS.enqueue(station, entity);
+      }
+    }
+
+    else if (evt.type === 'SERVICE_END') {
+      var entity    = evt.entity;
+      var stationId = evt.stationId;
+      var serverIdx = evt.serverIdx;
+      var station   = stations[stationId];
+      station.completions++;
+
+      var nextWaiter = FS.releaseServer(station, serverIdx);
+      if (nextWaiter) startService(nextWaiter, stationId, serverIdx, now);
+
+      routeNext(entity, now);
+    }
+  }
+
+  return {
+    completedEntities: completedEntities,
+    allEntities:       allEntities,
+    stations:          stations,
+    tSim:              tSim
+  };
+};
+
+
+/* === src/20-engine/entity.js === */
+// Pre-compute routing (station indices where CT > 0) and CT modes at creation time.
+FS.createEntity = function(id, sku) {
+  var routing = [], ctModes = [];
+  sku.cts.forEach(function(ct, stIdx) {
+    if (ct > 0) { routing.push(stIdx); ctModes.push(ct); }
+  });
+  return {
+    id:          id,
+    skuId:       sku.id,
+    type:        sku.type,
+    variability: sku.variability,
+    routing:     routing,   // station indices in visit order
+    ctModes:     ctModes,   // CT mode (min/piece) parallel to routing[]
+    routePos:    0,         // index into routing[] of current/next station
+    enterTime:   -1,        // set in engine when ARRIVAL fires
+    exitTime:    -1,        // set in engine when entity leaves Inspection
+    history:     []         // [{stIdx, arriveTime, seizeTime, startTime, finishTime}]
+  };
+};
+
+
+/* === src/20-engine/replications.js === */
+// Monte-Carlo wrapper: run N independent replications, aggregate mean/P50/P90.
+//
+// Little's Law check (smoke test):
+//   WIP = Throughput_per_min × LT_mean_min   (should hold within sampling error)
+//
+// Formulas shown in print output per §12 working rules.
+
+// ── statistics utilities ───────────────────────────────────────────────────
+
+FS.mean = function(arr) {
+  if (!arr.length) return 0;
+  return arr.reduce(function(s, x) { return s + x; }, 0) / arr.length;
+};
+
+FS.percentile = function(arr, p) {
+  if (!arr.length) return 0;
+  var s = arr.slice().sort(function(a, b) { return a - b; });
+  var idx = (p / 100) * (s.length - 1);
+  var lo = Math.floor(idx), hi = Math.ceil(idx);
+  if (lo === hi) return s[lo];
+  return s[lo] + (s[hi] - s[lo]) * (idx - lo);
+};
+
+// ── per-replication KPIs ───────────────────────────────────────────────────
+
+FS.computeRepKPIs = function(result) {
+  var completed  = result.completedEntities;
+  var all        = result.allEntities;
+  var tSim       = result.tSim;
+
+  // Throughput = completed pieces / simulated time
+  var throughput = completed.length / tSim;   // pcs/min
+
+  // Lead time — only completed entities (those still in-system have unknown exit)
+  var leadTimes  = completed.map(function(e) { return e.exitTime - e.enterTime; });
+
+  // Time-average WIP = Σ sojourn_time / tSim.
+  // Includes in-progress entities; their sojourn is bounded to tSim.
+  var totalSojourn = 0;
+  all.forEach(function(e) {
+    var exit = (e.exitTime >= 0) ? e.exitTime : tSim;
+    totalSojourn += exit - e.enterTime;
+  });
+  var wip = totalSojourn / tSim;
+
+  return {
+    throughput:    throughput,
+    throughputHr:  throughput * 60,
+    completions:   completed.length,
+    leadTimes:     leadTimes,
+    ltMean:        FS.mean(leadTimes),
+    ltP50:         FS.percentile(leadTimes, 50),
+    ltP90:         FS.percentile(leadTimes, 90),
+    wip:           wip,
+    incomplete:    all.length - completed.length
+  };
+};
+
+// ── aggregate across replications ─────────────────────────────────────────
+
+FS.aggregateReps = function(repKPIs) {
+  var tps  = repKPIs.map(function(r) { return r.throughput; });
+  var lts  = repKPIs.map(function(r) { return r.ltMean; });
+  var wips = repKPIs.map(function(r) { return r.wip; });
+
+  return {
+    reps: repKPIs.length,
+    throughput: { mean: FS.mean(tps),  p50: FS.percentile(tps,50),  p90: FS.percentile(tps,90) },
+    leadTime:   { mean: FS.mean(lts),  p50: FS.percentile(lts,50),  p90: FS.percentile(lts,90) },
+    wip:        { mean: FS.mean(wips), p50: FS.percentile(wips,50), p90: FS.percentile(wips,90) },
+    repKPIs:    repKPIs
+  };
+};
+
+// ── main Monte-Carlo entry point ───────────────────────────────────────────
+
+FS.runReplications = function(skus, config) {
+  var N        = config.reps || 20;
+  var baseSeed = config.seed || 42;
+  var repKPIs  = [];
+
+  for (var i = 0; i < N; i++) {
+    var cfg    = {};
+    // copy config keys
+    for (var k in config) if (config.hasOwnProperty(k)) cfg[k] = config[k];
+    cfg.seed   = baseSeed + i;
+    var result = FS.runEngine(skus, cfg);
+    repKPIs.push(FS.computeRepKPIs(result));
+  }
+
+  return FS.aggregateReps(repKPIs);
+};
+
+
+/* === src/20-engine/resource.js === */
+// Multi-server station resource: seize/release, FIFO queue, changeover tracking.
+FS.createStation = function(proc) {
+  var servers = [];
+  for (var i = 0; i < proc.servers; i++) {
+    servers.push({
+      id:            i,
+      busy:          false,
+      lastType:      null,   // type last processed — drives changeover decision
+      busyTime:      0,      // total busy time including changeover (min) this replication
+      changeoverTime: 0      // changeover portion of busyTime (min)
+    });
+  }
+  return {
+    id:               proc.id,
+    name:             proc.name,
+    servers:          servers,
+    queue:            [],    // waiting entities, FIFO
+    completions:      0,
+    totalServiceTime: 0,     // pure CT (excluding changeover)
+    coMin:  proc.coMin,
+    coMode: proc.coMode,
+    coMax:  proc.coMax
+  };
+};
+
+// Find a free server. Returns server index or -1 if all busy.
+FS.seizeServer = function(station, entity) {
+  for (var i = 0; i < station.servers.length; i++) {
+    if (!station.servers[i].busy) {
+      station.servers[i].busy = true;
+      return i;
+    }
+  }
+  return -1;
+};
+
+// Free server, dequeue next waiter. Returns the next entity (or null).
+FS.releaseServer = function(station, serverIdx) {
+  station.servers[serverIdx].busy = false;
+  return station.queue.length > 0 ? station.queue.shift() : null;
+};
+
+FS.enqueue = function(station, entity) { station.queue.push(entity); };
+
+// Returns true when a changeover is needed before this entity can run.
+FS.isChangeover = function(server, entity) {
+  return server.lastType !== null && server.lastType !== entity.type;
+};
+
+
+/* === src/30-analytics/capacity.js === */
+// Analytical capacity model — deterministic, instant.
+// Complements the DES: same inputs, should agree within sampling error.
+// Little's Law is the cross-check (§5).
+//
+// All CTs in minutes/piece.  tPeriod in minutes.
+// config = { tPeriod, lotSize, laborRate, demandQty }
+
+FS.computeCapacity = function(skus, stationDefs, config) {
+  config     = config     || {};
+  var tPer   = config.tPeriod   || FS.SIM_PERIOD;   // min/period (default 1 week)
+  var lotSize= config.lotSize   || 50;               // pieces per production run
+  var demand = config.demandQty || 0;               // explicit demand override
+
+  // Total quantity and per-station loads
+  var totalQty = skus.reduce(function(t,s){ return t + s.weeklyQty; }, 0);
+  if (!demand) demand = totalQty;
+
+  var stStats = stationDefs.map(function(st) {
+    // Visits: SKUs whose CT > 0 at this station
+    var visitors  = skus.filter(function(s){ return s.cts[st.id] > 0; });
+    var visitQty  = visitors.reduce(function(t,s){ return t + s.weeklyQty; }, 0);
+    var ctLoad    = visitors.reduce(function(t,s){ return t + s.weeklyQty * s.cts[st.id]; }, 0);
+
+    // Active types at this station (drives changeover frequency)
+    var typeSet   = {};
+    visitors.forEach(function(s){ typeSet[s.type] = true; });
+    var nTypes    = Object.keys(typeSet).length;
+
+    var ctMean    = visitQty > 0 ? ctLoad / visitQty : 0; // min/piece (demand-weighted)
+    var effCT     = st.servers > 0 ? ctMean / st.servers : ctMean; // min/piece with c servers
+
+    // ── changeover loss (lot-based analytical model) ──────────────────────
+    // runs per period = pieces visiting station / lot size
+    // coEvents per period ≈ runs × (nTypes−1)/nTypes  [max-entropy ordering]
+    var runs      = (lotSize > 0 && visitQty > 0) ? visitQty / lotSize : 0;
+    var coEvents  = nTypes > 1 ? runs * (nTypes - 1) / nTypes : 0;
+    var coLossMin = coEvents * 5;                 // mode=5 min; advanced: configurable
+    var avail_co  = tPer > 0 ? Math.max(0, (tPer - coLossMin) / tPer) : 1;
+
+    // ── utilisation (pure CT vs with changeover) ──────────────────────────
+    // utilPureCT = fraction of server capacity consumed by process time alone
+    var utilPureCT = (st.servers > 0 && tPer > 0) ? ctLoad / (st.servers * tPer) : 0;
+    // utilWithCO treats changeover loss as reducing net available time
+    var utilWithCO = avail_co > 0 ? utilPureCT / avail_co : Infinity;
+
+    // ── throughput ceiling ────────────────────────────────────────────────
+    // capPureCT: how many pieces this station could process (CT only, no CO)
+    var capPureCT = ctMean > 0 ? st.servers * tPer / ctMean : Infinity;
+    // capWithCO: same but availability-adjusted
+    var capWithCO = ctMean > 0 ? st.servers * tPer * avail_co / ctMean : Infinity;
+
+    return {
+      id:          st.id,
+      name:        st.name,
+      servers:     st.servers,
+      visitQty:    visitQty,
+      ctLoad:      ctLoad,       // total process-time load, min/period
+      ctMean:      ctMean,       // demand-weighted mean CT, min/piece
+      effCT:       effCT,        // effective CT with c servers, min/piece
+      nTypes:      nTypes,
+      runs:        runs,
+      coEvents:    coEvents,
+      coLossMin:   coLossMin,
+      avail_co:    avail_co,
+      utilPureCT:  utilPureCT,
+      utilWithCO:  utilWithCO,
+      capPureCT:   capPureCT,   // pcs/period
+      capWithCO:   capWithCO,   // pcs/period
+      isBottleneck:false
+    };
+  });
+
+  // ── bottleneck: station with max utilWithCO among visited stations ────────
+  var active  = stStats.filter(function(s){ return s.visitQty > 0; });
+  var bn      = null;
+  active.forEach(function(s){ if (!bn || s.utilWithCO > bn.utilWithCO) bn = s; });
+  if (bn) bn.isBottleneck = true;
+
+  // ── line throughput ceiling ───────────────────────────────────────────────
+  // Max scale factor before any station overloads:
+  //   scale_j = capWithCO_j / visitQty_j  → 1× means current demand fills capacity
+  //   lineCap  = min(scale_j) × totalQty  pcs/period
+  var minScale = Infinity;
+  active.forEach(function(s){
+    var sc = (s.visitQty > 0) ? s.capWithCO / s.visitQty : Infinity;
+    if (sc < minScale) minScale = sc;
+  });
+  var lineCapPeriod = isFinite(minScale) ? minScale * totalQty : Infinity; // pcs/period
+  var lineCapHr     = lineCapPeriod / (tPer / 60);                        // pcs/hr
+  var headroom      = lineCapPeriod > 0 && isFinite(lineCapPeriod) ? (lineCapPeriod - demand) / lineCapPeriod * 100 : 0;
+
+  // ── same calculation without changeover (for DES comparison gate) ────────
+  var minScaleNoCO = Infinity;
+  active.forEach(function(s){
+    var sc = (s.visitQty > 0) ? s.capPureCT / s.visitQty : Infinity;
+    if (sc < minScaleNoCO) minScaleNoCO = sc;
+  });
+  var lineCapNoCO  = isFinite(minScaleNoCO) ? minScaleNoCO * totalQty : Infinity;
+
+  // ── line balance % ────────────────────────────────────────────────────────
+  // Balance % = Σ(effCT_j) / (n_active × max_effCT)
+  // Measures how evenly work is spread; low = idle capacity stranded behind bottleneck.
+  var maxEffCT = active.reduce(function(m,s){ return Math.max(m, s.effCT); }, 0);
+  var sumEffCT = active.reduce(function(t,s){ return t + s.effCT; }, 0);
+  var balance  = (maxEffCT > 0 && active.length) ? sumEffCT / (active.length * maxEffCT) * 100 : 0;
+
+  // ── takt time ─────────────────────────────────────────────────────────────
+  // Takt = net available time / demand  [min/piece]
+  // Uses tPeriod as net available time (gross − breaks handled by caller).
+  var takt     = demand > 0 ? tPer / demand : 0;
+  var bnEffCT  = bn ? bn.effCT : 0;
+  var taktMet  = (takt > 0 && bnEffCT > 0) ? takt >= bnEffCT : null;
+
+  // ── operator count ────────────────────────────────────────────────────────
+  var totalOperators = active.reduce(function(t,s){ return t + s.servers; }, 0);
+
+  return {
+    stStats:         stStats,
+    active:          active,
+    bn:              bn,
+    takt:            takt,
+    taktMet:         taktMet,
+    balance:         balance,
+    balanceLoss:     100 - balance,
+    lineCapPeriod:   lineCapPeriod,
+    lineCapHr:       lineCapHr,
+    lineCapNoCO:     lineCapNoCO,
+    headroom:        headroom,
+    totalOperators:  totalOperators,
+    totalQty:        totalQty,
+    demand:          demand,
+    tPer:            tPer,
+    lotSize:         lotSize
+  };
+};
+
+
+/* === src/30-analytics/compare.js === */
+// Mixed vs Dedicated analytical comparison.
+//
+// Mixed:     all 5 types share one 7-station line.
+// Dedicated: auto-size parallel line copies per product type (or type-group).
+//
+// Honest framing (§5): dedicated cuts changeover loss but strands utilisation
+// and kills flexibility; mixed maximises utilisation but pays changeover and
+// longer lead time. Show the trade — don't pick a winner unless the numbers do.
+
+FS.computeDedicatedLines = function(skus, stationDefs, config) {
+  config = config || {};
+  var tPer    = config.tPeriod || FS.SIM_PERIOD;
+  var lotSize = config.lotSize || 50;
+
+  var lines = [];
+
+  FS.PRODUCT_TYPES.forEach(function(type) {
+    var typeSKUs = skus.filter(function(s){ return s.type === type; });
+    if (!typeSKUs.length) return;
+
+    var typeQty = typeSKUs.reduce(function(t,s){ return t+s.weeklyQty; }, 0);
+
+    // Stations visited by this type
+    var activeStIds = [];
+    stationDefs.forEach(function(st) {
+      if (typeSKUs.some(function(s){ return s.cts[st.id] > 0; })) activeStIds.push(st.id);
+    });
+
+    // Load per station (for this type only)
+    var stStats = stationDefs.map(function(st) {
+      var ctLoad = typeSKUs.reduce(function(t,s){ return t + s.weeklyQty * s.cts[st.id]; }, 0);
+      var visitQty = typeSKUs.reduce(function(t,s){ return t + (s.cts[st.id] > 0 ? s.weeklyQty : 0); }, 0);
+      if (!visitQty) return null;
+      var ctMean = ctLoad / visitQty;
+      // Dedicated line → nTypes=1 → zero changeover
+      var utilPureCT = ctLoad / (st.servers * tPer);
+      return {
+        id: st.id, name: st.name, servers: st.servers,
+        ctMean: ctMean, ctLoad: ctLoad, visitQty: visitQty,
+        utilPureCT: utilPureCT
+      };
+    }).filter(Boolean);
+
+    var maxUtil = stStats.reduce(function(m,s){ return Math.max(m, s.utilPureCT); }, 0);
+    var bnSt    = stStats.reduce(function(b,s){ return s.utilPureCT > (b ? b.utilPureCT : -1) ? s : b; }, null);
+
+    // Copies needed = ceil(maxUtil) — minimum integer copies before bottleneck overloads
+    var copies = maxUtil > 0 ? Math.ceil(maxUtil) : 1;
+    // Utilisation of each copy after scaling
+    var utilPerCopy = copies > 0 ? maxUtil / copies : 0;
+
+    // Lead time estimate (touch time only, no queue since dedicated ρ < 1):
+    // touch_time = Σ ctMean_j for visited stations
+    var touchTimeMin = stStats.reduce(function(t,s){ return t + s.ctMean; }, 0);
+    // Add travel between consecutive visited stations
+    var travelMin = 0;
+    for (var k = 1; k < activeStIds.length; k++) {
+      travelMin += FS.travelTime(activeStIds[k-1], activeStIds[k]);
+    }
+    var leadTimeMin = touchTimeMin + travelMin;
+
+    // Cost per piece (direct labor, no changeover)
+    var totalOps = activeStIds.reduce(function(t,id){ return t + stationDefs[id].servers; }, 0);
+    var blendedCT = typeSKUs.reduce(function(t,s){
+      return t + s.weeklyQty * activeStIds.reduce(function(a,id){ return a + s.cts[id]; }, 0);
+    }, 0) / typeQty;
+    var costPerPc = blendedCT / 60 * FS.LABOR_RATE_THB_HR;
+
+    lines.push({
+      type:        type,
+      weeklyQty:   typeQty,
+      copies:      copies,
+      utilPerCopy: utilPerCopy,
+      maxUtil:     maxUtil,
+      bnStation:   bnSt ? bnSt.name : '—',
+      touchTimeMin:touchTimeMin,
+      travelMin:   travelMin,
+      leadTimeMin: leadTimeMin,
+      totalOps:    totalOps * copies,  // operators across all copies
+      costPerPc:   costPerPc,
+      coLoss:      0,   // dedicated = zero changeover by construction
+      stStats:     stStats
+    });
+  });
+
+  var totalCopies = lines.reduce(function(t,l){ return t+l.copies; }, 0);
+  var totalOps    = lines.reduce(function(t,l){ return t+l.totalOps; }, 0);
+  var maxLT       = lines.reduce(function(m,l){ return Math.max(m,l.leadTimeMin); }, 0);
+  var blendedCost = (function() {
+    var qty=0, cost=0;
+    lines.forEach(function(l){ qty+=l.weeklyQty; cost+=l.weeklyQty*l.costPerPc; });
+    return qty>0 ? cost/qty : 0;
+  })();
+
+  return { lines: lines, totalCopies: totalCopies, totalOps: totalOps, maxLT: maxLT, blendedCost: blendedCost };
+};
+
+// Side-by-side summary for mixed vs dedicated.
+FS.compareScenarios = function(mixedCap, mixedCost, dedicatedResult) {
+  var mixedLT = mixedCap.active.reduce(function(t,s){ return t + s.effCT; }, 0)
+              + (mixedCap.active.length - 1) * FS.travelTime(0, 1); // rough: adjacent travel
+
+  return {
+    mixed: {
+      lines:      1,
+      operators:  mixedCap.totalOperators,
+      bnStation:  mixedCap.bn ? mixedCap.bn.name : '—',
+      bnUtil:     mixedCap.bn ? mixedCap.bn.utilWithCO * 100 : 0,
+      coLossPct:  mixedCap.bn ? (1 - mixedCap.bn.avail_co) * 100 : 0,
+      throughput: mixedCap.lineCapPeriod,  // pcs/period
+      leadTimeMin:mixedLT,
+      costPerPc:  mixedCost.blendedCostTHB
+    },
+    dedicated: {
+      lines:      dedicatedResult.totalCopies,
+      operators:  dedicatedResult.totalOps,
+      bnStation:  '—',   // no single bottleneck across dedicated lines
+      bnUtil:     dedicatedResult.lines.reduce(function(m,l){ return Math.max(m,l.utilPerCopy*100); }, 0),
+      coLossPct:  0,     // dedicated = zero changeover
+      throughput: null,  // each line is independent; not a single metric
+      leadTimeMin:dedicatedResult.maxLT,
+      costPerPc:  dedicatedResult.blendedCost
+    }
+  };
+};
+
+
+/* === src/30-analytics/cost.js === */
+// Cost per piece — direct labor only (v1).
+//
+// Labor cost/pc = (Σ station_CT_min / 60) × laborRate THB/hr
+//
+// Rate: 168 THB/hr universal (all stations, all operators).
+// v1 = direct labor only. Overhead/material excluded — label clearly.
+// Changeover/idle allocation is a separate toggleable line (§5).
+
+FS.LABOR_RATE_THB_HR = 168;
+
+FS.computeCostPerPiece = function(skus, stationDefs, config) {
+  config = config || {};
+  var rate             = config.laborRate || FS.LABOR_RATE_THB_HR;
+  var includeChangeover= config.includeChangeover !== false ? false : true; // off by default in v1
+  var capResult        = config.capResult || null;
+
+  // ── per-product-type cost ─────────────────────────────────────────────────
+  var byType = {};
+  FS.PRODUCT_TYPES.forEach(function(type) {
+    var typeSKUs = skus.filter(function(s){ return s.type === type; });
+    if (!typeSKUs.length) return;
+
+    // Demand-weighted mean CT per type across its SKUs
+    var totalQty = typeSKUs.reduce(function(t,s){ return t+s.weeklyQty; }, 0);
+    var sumCT    = typeSKUs.reduce(function(t,s){
+      return t + s.weeklyQty * s.cts.reduce(function(a,c){ return a+c; }, 0);
+    }, 0);
+    var touchTime= totalQty > 0 ? sumCT / totalQty : 0;  // min/piece (all stations summed)
+
+    // Operators touching this type = servers at stations it visits
+    var opsForType = stationDefs.reduce(function(ops, st) {
+      var visiting = typeSKUs.some(function(s){ return s.cts[st.id] > 0; });
+      return visiting ? ops + st.servers : ops;
+    }, 0);
+
+    byType[type] = {
+      touchTimeMin:  touchTime,
+      directLaborCost: touchTime / 60 * rate,
+      operators:     opsForType
+    };
+  });
+
+  // ── overall blended cost per piece ───────────────────────────────────────
+  var totalQty    = skus.reduce(function(t,s){ return t+s.weeklyQty; }, 0);
+  var totalQtyWgt = skus.reduce(function(t,s){
+    return t + s.weeklyQty * s.cts.reduce(function(a,c){ return a+c; }, 0);
+  }, 0);
+  var blendedTouchTime = totalQty > 0 ? totalQtyWgt / totalQty : 0;
+  var blendedCost      = blendedTouchTime / 60 * rate;
+
+  // ── operator shift cost ───────────────────────────────────────────────────
+  var totalOps   = stationDefs.reduce(function(t,s){ return t+s.servers; }, 0);
+  var shiftHr    = FS.SHIFT_MIN / 60;
+  var shiftCost  = totalOps * rate * shiftHr;
+
+  // ── changeover cost (toggleable, NOT included in base cost) ──────────────
+  var coCostPerPc = null;
+  if (capResult && capResult.bn) {
+    var totalCoMins = capResult.active.reduce(function(t,s){ return t+s.coLossMin; }, 0);
+    // Apportion changeover cost by active station count
+    coCostPerPc = totalQty > 0 ? (totalCoMins / 60 * rate) / totalQty : 0;
+  }
+
+  return {
+    blendedTouchTimeMin: blendedTouchTime,
+    blendedCostTHB:      blendedCost,
+    byType:              byType,
+    totalOperators:      totalOps,
+    shiftCostTHB:        shiftCost,
+    shiftHr:             shiftHr,
+    laborRateTHB:        rate,
+    coCostPerPcTHB:      coCostPerPc,   // null until capResult provided
+    note:                'v1 direct labor only — overhead/material excluded'
+  };
+};
+
+
+/* === src/30-analytics/oee.js === */
+// OEE per station — analytical (from capacity model) and from DES result.
+//
+// OEE = Availability × Performance × Quality
+//
+// Availability: changeover + any planned downtime → availability loss
+// Performance:  ideal CT × output / run time (v1 = 1.0, no speed-loss model)
+// Quality:      1 − defect_rate  (Inspection is the measured gate)
+//
+// Changeover modeled as Availability loss so SMED/lot-sizing moves OEE visibly.
+
+FS.computeOEE = function(capResult, stationDefs) {
+  return capResult.active.map(function(st) {
+    var def  = stationDefs[st.id];
+    var A    = st.avail_co;          // Availability (changeover loss only, v1)
+    var P    = 1.0;                  // Performance  (no speed-loss in v1)
+    var Q    = 1 - (def.defectRate || 0);  // Quality per station
+
+    return {
+      id:     st.id,
+      name:   st.name,
+      A:      A,
+      P:      P,
+      Q:      Q,
+      oee:    A * P * Q,
+      coLossPct: (1 - A) * 100,
+      defectPct: (1 - Q) * 100
+    };
+  });
+};
+
+// OEE from a completed DES replication result.
+// Availability = (server_busy_time − changeover_time) / (servers × tSim)
+// Performance  = completions × ctMean / server_run_time  (run_time = busy − co)
+// Quality      = 1 (defect model added in Phase 3+)
+FS.computeOEEfromDES = function(engineResult, capResult) {
+  var tSim = engineResult.tSim;
+  return engineResult.stations.map(function(st) {
+    var cap  = capResult.active.filter(function(s){ return s.id === st.id; })[0];
+    if (!cap) return null;
+
+    var totalBusy  = st.servers.reduce(function(t,sv){ return t + sv.busyTime; }, 0);
+    var totalCO    = st.servers.reduce(function(t,sv){ return t + sv.changeoverTime; }, 0);
+    var runTime    = totalBusy - totalCO;
+    var capacity   = st.servers.length * tSim;
+
+    var A  = capacity > 0 ? Math.min(1, (capacity - totalCO) / capacity) : 1;
+    var P  = (runTime > 0 && cap.ctMean > 0)
+             ? Math.min(1, st.completions * cap.ctMean / runTime)
+             : 1;
+    var Q  = 1;  // defect model: Phase 3+
+
+    return {
+      id:        st.id,
+      name:      st.name,
+      A:         A,
+      P:         P,
+      Q:         Q,
+      oee:       A * P * Q,
+      coLossPct: (1 - A) * 100,
+      utilDES:   capacity > 0 ? totalBusy / capacity * 100 : 0
+    };
+  });
+};
+
+
+/* === src/30-analytics/rty.js === */
+// RTY — Rolled Throughput Yield.
+//
+// RTY = Π (1 − defect_rate_i)  over all stations in the routing
+//
+// Meaning: probability a piece passes every step first time, without rework.
+// Distinguishes from final yield (which hides rework cost and lead-time inflation).
+// Inspection is the measured gate; per-station defect rates are DES inputs.
+
+FS.computeRTY = function(stationDefs, skus) {
+  // ── overall RTY (full 7-station route, for reference) ────────────────────
+  var overallRTY = stationDefs.reduce(function(rty, st) {
+    return rty * (1 - (st.defectRate || 0));
+  }, 1);
+
+  // ── per-product-type RTY (respects skip routing) ──────────────────────────
+  var typeRTY = {};
+  FS.PRODUCT_TYPES.forEach(function(type) {
+    var typeSKUs = skus.filter(function(s){ return s.type === type; });
+    if (!typeSKUs.length) return;
+    // Use first SKU's routing as representative; all of same type share archetype
+    var rep = typeSKUs[0];
+    typeRTY[type] = rep.cts.reduce(function(rty, ct, i) {
+      if (ct <= 0) return rty;                   // station skipped
+      return rty * (1 - (stationDefs[i].defectRate || 0));
+    }, 1);
+  });
+
+  // ── per-station first-pass yield ─────────────────────────────────────────
+  var stationYields = stationDefs.map(function(st) {
+    return { id: st.id, name: st.name, yield: 1 - (st.defectRate || 0), defectRate: st.defectRate || 0 };
+  });
+
+  return {
+    overall:       overallRTY,
+    byType:        typeRTY,
+    stationYields: stationYields,
+    defectPct:     (1 - overallRTY) * 100   // hidden factory %
+  };
+};
+
+
+/* === src/40-ui/app.js === */
+// app.js — central state, orchestration, DOMContentLoaded wiring.
+// Loads first in 40-ui/ (alphabetical), so escape helpers and FS.state
+// are defined before controls.js and kpicards.js run.
+
+// ── HTML-escape helpers ────────────────────────────────────────────────────
+function escHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+function escAttr(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Application state ──────────────────────────────────────────────────────
+FS.state = {
+  skus:       [],
+  dataSource: 'sample',   // 'sample' | 'manual'
+  config: {
+    reps:           20,
+    seed:           42,
+    dist:           'triangular',
+    lotSize:        50,
+    noChangeover:   false,
+    tSim:           FS.SIM_PERIOD,   // 2550 min
+    transportSpeed: FS.TRANSPORT_SPEED,
+    distMetric:     'euclidean'
+  },
+  // Analytics results (analytical, instant)
+  capResult:  null,
+  oeeList:    null,
+  rtyResult:  null,
+  costResult: null,
+  dedResult:  null,
+  // DES result (stochastic, after Run)
+  desResult:  null,
+  // Chart UI state
+  chartMetric: 'util',
+  showAll:     false
+};
+
+// ── App object ─────────────────────────────────────────────────────────────
+FS.app = {};
+
+// Run analytical capacity model (instant — updates KPIs + chart with estimates).
+FS.app.runAnalytical = function() {
+  var s = FS.state;
+  if (!s.skus.length) return;
+
+  var capCfg = { tPeriod: s.config.tSim, lotSize: s.config.lotSize };
+  s.capResult  = FS.computeCapacity(s.skus, FS.STATIONS, capCfg);
+  s.oeeList    = FS.computeOEE(s.capResult, FS.STATIONS);
+  s.rtyResult  = FS.computeRTY(FS.STATIONS, s.skus);
+  s.costResult = FS.computeCostPerPiece(s.skus, FS.STATIONS, { capResult: s.capResult });
+  s.dedResult  = FS.computeDedicatedLines(s.skus, FS.STATIONS, capCfg);
+
+  // Highlight bottleneck row in controls
+  FS.STATIONS.forEach(function(st) {
+    var row = document.getElementById('stn-row-' + st.id);
+    if (!row) return;
+    var isBn = s.capResult.bn && s.capResult.bn.id === st.id;
+    if (isBn) row.classList.add('bn-row');
+    else       row.classList.remove('bn-row');
+  });
+
+  FS.UI.renderKPIs(s.capResult, s.oeeList, s.rtyResult, s.costResult, s.desResult);
+  FS.app.updateChart();
+  var cmpResult = FS.compareScenarios(s.capResult, s.costResult, s.dedResult);
+  FS.UI.renderCompare(cmpResult, s.dedResult, s.desResult);
+};
+
+// Run DES replications (stochastic, may take 200–500 ms).
+FS.app.runFull = function() {
+  var s      = FS.state;
+  var runBtn = document.getElementById('btn-run');
+  if (runBtn) runBtn.disabled = true;
+  document.body.classList.add('running');
+  FS.UI.setStatus('Running ' + s.config.reps + ' replications…');
+
+  // Defer to next paint so the browser renders the "running" state first.
+  setTimeout(function() {
+    try {
+      FS.app.runAnalytical();   // refresh analytical in case controls changed
+
+      var desCfg = {};
+      var k;
+      for (k in s.config) { if (s.config.hasOwnProperty(k)) desCfg[k] = s.config[k]; }
+      s.desResult = FS.runReplications(s.skus, desCfg);
+
+      // Little's Law smoke-check (logged to console, not shown in UI)
+      var tpMin  = s.desResult.throughput.mean;    // pcs/min
+      var ltMin  = s.desResult.leadTime.mean;       // min
+      var wipDes = s.desResult.wip.mean;
+      var wipLL  = tpMin * ltMin;
+      var ratio  = wipLL > 0 ? (wipDes / wipLL * 100).toFixed(1) : '—';
+      console.log('[FlowSim] Little’s Law check: WIP ' + wipDes.toFixed(2)
+        + ' / (TP×LT ' + wipLL.toFixed(2) + ') = ' + ratio + '%');
+
+      var tpHr = (s.desResult.throughput.mean * 60).toFixed(1);
+      var lt   = s.desResult.leadTime.mean.toFixed(0);
+      FS.UI.setStatus('Done — ' + s.desResult.reps
+        + ' reps · TP ' + tpHr + ' pcs/hr · LT ' + lt + ' min avg');
+      FS.UI.renderKPIs(s.capResult, s.oeeList, s.rtyResult, s.costResult, s.desResult);
+      FS.app.updateChart();
+
+      // Run one representative replication for animation (seed = baseSeed, rep 0)
+      try {
+        var animCfg = { seed: s.config.seed, tSim: s.config.tSim, dist: s.config.dist,
+                        lotSize: s.config.lotSize, noChangeover: s.config.noChangeover,
+                        transportSpeed: s.config.transportSpeed,
+                        distMetric: s.config.distMetric };
+        var animResult = FS.runEngine(s.skus, animCfg);
+        FS.LayoutCanvas.loadResult(animResult);
+        // Enable playback controls
+        var playBtn = document.getElementById('anim-play');
+        var rstBtn  = document.getElementById('anim-rst');
+        if (playBtn) playBtn.disabled = false;
+        if (rstBtn)  rstBtn.disabled  = false;
+        FS.LayoutCanvas.play();
+      } catch (ae) {
+        console.warn('[FS] Animation replication failed:', ae.message);
+      }
+
+    } catch (e) {
+      FS.UI.setStatus('Error: ' + e.message);
+      console.error(e);
+    }
+    document.body.classList.remove('running');
+    if (runBtn) runBtn.disabled = false;
+  }, 20);
+};
+
+FS.app.reset = function() {
+  FS.state.desResult = null;
+  FS.UI.setStatus('Ready');
+  FS.UI.renderKPIs(FS.state.capResult, FS.state.oeeList,
+                   FS.state.rtyResult, FS.state.costResult, null);
+  FS.app.updateChart();
+};
+
+FS.app.updateChart = function() {
+  var s = FS.state;
+  if (!s.capResult) return;
+  FS.Charts.render(
+    document.getElementById('chart-host'),
+    s.capResult,
+    s.oeeList,
+    s.chartMetric,
+    s.showAll,
+    s.desResult
+  );
+};
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', function() {
+  // Build controls panel (controls.js)
+  FS.UI.buildControls();
+
+  // Initialise animation canvas
+  FS.LayoutCanvas.init(document.getElementById('canvas-svg-host'));
+
+  // Load sample SKUs and run initial analytical pass
+  FS.state.skus = FS.loadSampleSKUs();
+  FS.UI.renderSKUList();
+  FS.app.runAnalytical();
+
+  // ── Run / Reset ──────────────────────────────────────────────────────────
+  document.getElementById('btn-run').addEventListener('click', FS.app.runFull);
+  document.getElementById('btn-reset').addEventListener('click', FS.app.reset);
+
+  // ── Persistence: Save JSON ───────────────────────────────────────────────
+  var saveBtn = document.getElementById('btn-save-json');
+  if (saveBtn) saveBtn.addEventListener('click', FS.Persistence.saveJSON);
+
+  // ── Persistence: Load JSON ───────────────────────────────────────────────
+  var jsonInput = document.getElementById('json-file-input');
+  var loadBtn   = document.getElementById('btn-load-json');
+  if (loadBtn && jsonInput) {
+    loadBtn.addEventListener('click', function() { jsonInput.value = ''; jsonInput.click(); });
+    jsonInput.addEventListener('change', function() {
+      FS.Persistence.loadJSON(this.files[0]);
+    });
+  }
+
+  // ── Persistence: Import CSV ──────────────────────────────────────────────
+  var csvInput = document.getElementById('csv-file-input');
+  var csvBtn   = document.getElementById('btn-import-csv');
+  if (csvBtn && csvInput) {
+    csvBtn.addEventListener('click', function() { csvInput.value = ''; csvInput.click(); });
+    csvInput.addEventListener('change', function() {
+      FS.Persistence.importCSV(this.files[0]);
+    });
+  }
+
+  // ── Animation controls ───────────────────────────────────────────────────
+  var playBtn = document.getElementById('anim-play');
+  if (playBtn) playBtn.addEventListener('click', FS.LayoutCanvas.togglePlay);
+
+  var rstBtn = document.getElementById('anim-rst');
+  if (rstBtn) rstBtn.addEventListener('click', FS.LayoutCanvas.reset);
+
+  document.querySelectorAll('.anim-speed').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      FS.LayoutCanvas.setSpeed(+this.dataset.speed);
+    });
+  });
+  FS.LayoutCanvas.setSpeed(2);   // 1× default
+
+  // ── Chart toolbar ────────────────────────────────────────────────────────
+  var metricSel = document.getElementById('chart-metric');
+  if (metricSel) {
+    metricSel.addEventListener('change', function() {
+      FS.state.chartMetric = this.value;
+      FS.state.showAll = false;
+      var sab = document.getElementById('btn-showall');
+      if (sab) sab.textContent = 'Show all';
+      FS.app.updateChart();
+    });
+  }
+  var showAllBtn = document.getElementById('btn-showall');
+  if (showAllBtn) {
+    showAllBtn.addEventListener('click', function() {
+      FS.state.showAll = !FS.state.showAll;
+      this.textContent = FS.state.showAll ? 'Single view' : 'Show all';
+      FS.app.updateChart();
+    });
+  }
+});
+
+
+/* === src/40-ui/charts.js === */
+// charts.js — hand-rolled SVG bar charts.
+// No external chart library — entirely offline-safe under file://.
+//
+// Single-metric: 7 bars, one per station.
+// Bottleneck bar: var(--pink) #FFCAD4.
+// Normal bars:    var(--teal) #58A7AF.
+// Overloaded:     var(--coral) #F97C89.
+// Target line:    var(--cream) #F5E1A4 dashed.
+
+FS.Charts = {};
+
+// Escape text for safe SVG text content
+FS.Charts._esc = function(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+};
+
+// Format a number for chart labels
+FS.Charts._fmt = function(v, d) {
+  if (v === null || v === undefined || isNaN(v) || !isFinite(v)) return '—';
+  d = (d === undefined) ? 1 : d;
+  return Number(v).toFixed(d);
+};
+
+// Build chart data array for a given metric.
+// Returns [{ name, value, isBottleneck, inactive }] — one entry per FS.STATIONS entry.
+FS.Charts.getData = function(capResult, oeeList, metric, desResult) {
+  var bnId = capResult.bn ? capResult.bn.id : -1;
+  var tPer = capResult.tPer || FS.SIM_PERIOD;
+
+  return FS.STATIONS.map(function(st) {
+    // Find per-station stat from capacity result
+    var stat = null;
+    var i;
+    for (i = 0; i < capResult.stStats.length; i++) {
+      if (capResult.stStats[i].id === st.id) { stat = capResult.stStats[i]; break; }
+    }
+
+    var inactive = !stat || stat.visitQty <= 0;
+    var val = 0;
+
+    if (!inactive) {
+      switch (metric) {
+
+        case 'util':
+          // If DES result available, use DES-measured utilization
+          if (desResult && desResult.repKPIs && desResult.repKPIs.length > 0) {
+            // Average station busy-time utilisation across reps (from last rep's engine result)
+            // For Phase 3 we use the analytical model; DES util shown in KPI card
+          }
+          val = Math.min(150, stat.utilWithCO * 100);
+          break;
+
+        case 'oee':
+          var oEntry = null;
+          if (oeeList) {
+            for (i = 0; i < oeeList.length; i++) {
+              if (oeeList[i].id === st.id) { oEntry = oeeList[i]; break; }
+            }
+          }
+          val = oEntry ? oEntry.oee * 100 : 0;
+          break;
+
+        case 'wip':
+          // Analytical WIP estimate using M/M/c approximation per station.
+          // L = λ × (ctMean / (1 − ρ)) where ρ = utilPureCT (per server).
+          // For c servers, adjust: L ≈ c × ρ / (1−ρ) (queue + service).
+          var rho = Math.min(0.98, stat.utilPureCT);   // per-server load
+          if (rho > 0) {
+            val = stat.servers * rho / Math.max(0.02, 1 - rho);
+          }
+          break;
+
+        case 'tp':
+          // Capacity ceiling pcs/hr (availability-adjusted).
+          if (stat.ctMean > 0) {
+            val = stat.capWithCO / tPer * 60;
+          }
+          break;
+      }
+    }
+
+    return {
+      name:         st.name,
+      value:        val,
+      isBottleneck: st.id === bnId,
+      inactive:     inactive
+    };
+  });
+};
+
+// Build an SVG bar chart string.
+// opts: { data, metric, maxVal, targetLine, targetLabel, w, h, compact }
+FS.Charts.buildSVG = function(opts) {
+  var data    = opts.data || [];
+  var n       = data.length;
+  if (!n) return '';
+
+  var W       = opts.w || 580;
+  var H       = opts.h || 230;
+  var compact = !!opts.compact;
+
+  // Margins
+  var ML = compact ? 26 : 36;   // left  (y-axis labels)
+  var MR = compact ? 6  : 10;   // right
+  var MT = compact ? 20 : 28;   // top   (room for value labels above tallest bar)
+  var MB = compact ? 34 : 46;   // bottom (station name labels)
+
+  var cW = W - ML - MR;         // chart-area width
+  var cH = H - MT - MB;         // chart-area height
+
+  if (cW <= 0 || cH <= 0) return '';
+
+  // ── Y-axis max ────────────────────────────────────────────────────────────
+  var maxVal = opts.maxVal;
+  if (!maxVal || maxVal <= 0) {
+    var dmax = 0;
+    data.forEach(function(d) { if (d.value > dmax) dmax = d.value; });
+    if (dmax <= 0) dmax = 10;
+    if (opts.metric === 'util' || opts.metric === 'oee') {
+      maxVal = 100;
+    } else {
+      maxVal = Math.ceil(dmax * 1.15 / 5) * 5;
+      if (maxVal <= 0) maxVal = 10;
+    }
+  }
+
+  // ── Y grid steps ──────────────────────────────────────────────────────────
+  var ySteps;
+  if (opts.metric === 'util' || opts.metric === 'oee') {
+    ySteps = [0, 25, 50, 75, 100];
+  } else if (maxVal <= 10) {
+    ySteps = [0, 2, 4, 6, 8, 10];
+  } else if (maxVal <= 20) {
+    ySteps = [0, 5, 10, 15, 20];
+  } else if (maxVal <= 50) {
+    ySteps = [0, 10, 20, 30, 40, 50];
+  } else {
+    ySteps = [];
+    var step = maxVal <= 100 ? 25 : 50;
+    for (var yv = 0; yv <= maxVal; yv += step) ySteps.push(yv);
+  }
+
+  // ── Bar geometry: slot-based spacing ─────────────────────────────────────
+  // Each station gets one "slot" of width cW/n.
+  // Within the slot: gap = 18% on each side, bar = 64% of slot.
+  var slotW   = cW / n;
+  var gapFrac = 0.18;
+  var barW    = slotW * (1 - 2 * gapFrac);
+  var halfGap = slotW * gapFrac;
+
+  var parts = [];
+
+  // SVG open — width:100%;height:auto makes it scale to container
+  parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" '
+    + 'style="width:100%;height:auto;display:block;overflow:visible">');
+
+  // ── Y-axis gridlines ──────────────────────────────────────────────────────
+  var yi;
+  for (yi = 0; yi < ySteps.length; yi++) {
+    var gv  = ySteps[yi];
+    if (gv > maxVal * 1.01) continue;
+    var gpy = Math.round(MT + cH - (gv / maxVal) * cH);
+    parts.push('<line x1="' + ML + '" y1="' + gpy + '" x2="' + (ML + cW) + '" y2="' + gpy
+      + '" stroke="#EBEBEB" stroke-width="1"/>');
+    if (!compact) {
+      parts.push('<text x="' + (ML - 4) + '" y="' + (gpy + 4) + '"'
+        + ' text-anchor="end" font-size="9" font-family="inherit" fill="#B7B8B9">'
+        + gv + '</text>');
+    }
+  }
+
+  // ── Target / takt line ────────────────────────────────────────────────────
+  if (opts.targetLine !== undefined && opts.targetLine !== null) {
+    var tv  = Math.min(opts.targetLine, maxVal * 1.01);
+    var tpy = Math.round(MT + cH - (tv / maxVal) * cH);
+    parts.push('<line x1="' + ML + '" y1="' + tpy + '" x2="' + (ML + cW) + '" y2="' + tpy
+      + '" stroke="#F5E1A4" stroke-width="1.5" stroke-dasharray="6 3"/>');
+    if (opts.targetLabel && !compact) {
+      parts.push('<text x="' + (ML + cW - 2) + '" y="' + (tpy - 4) + '"'
+        + ' text-anchor="end" font-size="9" font-family="inherit" fill="#B7B8B9">'
+        + FS.Charts._esc(opts.targetLabel) + '</text>');
+    }
+  }
+
+  // ── X-axis baseline ───────────────────────────────────────────────────────
+  parts.push('<line x1="' + ML + '" y1="' + (MT + cH) + '" x2="' + (ML + cW) + '" y2="' + (MT + cH)
+    + '" stroke="#E0E0E0" stroke-width="1"/>');
+
+  // ── Bars ──────────────────────────────────────────────────────────────────
+  data.forEach(function(d, idx) {
+    var bx   = ML + idx * slotW + halfGap;       // left edge of bar
+    var cx   = bx + barW / 2;                    // center x
+    var rawV = d.inactive ? 0 : (d.value || 0);
+    var barH = rawV > 0 ? Math.max(2, (Math.min(rawV, maxVal * 1.05) / maxVal) * cH) : 0;
+    var by   = MT + cH - barH;
+
+    // Color
+    var fillColor;
+    if (d.inactive) {
+      fillColor = '#EBEBEB';
+    } else if (d.isBottleneck) {
+      fillColor = '#FFCAD4';   // --pink: bottleneck ONLY
+    } else if (rawV > 100 && (opts.metric === 'util' || opts.metric === 'oee')) {
+      fillColor = '#F97C89';   // --coral: overloaded
+    } else {
+      fillColor = '#58A7AF';   // --teal: normal
+    }
+
+    // Bar rect (or baseline tick for zero-value active stations)
+    if (barH > 0) {
+      parts.push('<rect'
+        + ' x="'      + bx.toFixed(1) + '"'
+        + ' y="'      + by.toFixed(1) + '"'
+        + ' width="'  + barW.toFixed(1) + '"'
+        + ' height="' + barH.toFixed(1) + '"'
+        + ' fill="'   + fillColor + '"'
+        + ' rx="2"/>');
+    } else if (!d.inactive) {
+      parts.push('<line'
+        + ' x1="' + bx.toFixed(1) + '" y1="' + (MT + cH) + '"'
+        + ' x2="' + (bx + barW).toFixed(1) + '" y2="' + (MT + cH) + '"'
+        + ' stroke="#B7B8B9" stroke-width="1.5"/>');
+    }
+
+    // Value label above bar
+    if (!d.inactive && rawV > 0) {
+      var precision = rawV >= 10 ? 1 : 2;
+      var labelText = FS.Charts._fmt(rawV, precision);
+      var valY = Math.max(MT + 10, by - 3);
+      parts.push('<text'
+        + ' x="' + cx.toFixed(1) + '"'
+        + ' y="' + valY.toFixed(1) + '"'
+        + ' text-anchor="middle"'
+        + ' font-size="' + (compact ? 8 : 10) + '"'
+        + ' font-family="inherit"'
+        + ' fill="' + (d.isBottleneck ? '#000000' : '#555555') + '"'
+        + ' font-weight="' + (d.isBottleneck ? '700' : '400') + '">'
+        + labelText + '</text>');
+    }
+
+    // Station name label (x-axis)
+    var nameLabel = d.name;
+    if (compact) {
+      // Very abbreviated for 2×2 panels
+      nameLabel = d.name
+        .replace('Enamel-', 'E-')
+        .replace('Inspection', 'Insp')
+        .replace('Polishing', 'Pol')
+        .replace('Grinding', 'Grd')
+        .replace('Assembly', 'Asm')
+        .replace('Tumbling', 'Tum');
+    } else {
+      // Abbreviated for single chart
+      nameLabel = d.name
+        .replace('Inspection', 'Insp')
+        .replace('Polishing', 'Polish');
+    }
+
+    var nameFontSize = compact ? 8 : 10;
+    var nameY = MT + cH + (d.isBottleneck && !compact ? 22 : 13);
+    parts.push('<text'
+      + ' x="' + cx.toFixed(1) + '"'
+      + ' y="' + nameY + '"'
+      + ' text-anchor="middle"'
+      + ' font-size="' + nameFontSize + '"'
+      + ' font-family="inherit"'
+      + ' fill="' + (d.isBottleneck && !compact ? '#000000' : '#888888') + '"'
+      + ' font-weight="' + (d.isBottleneck && !compact ? '600' : '400') + '">'
+      + FS.Charts._esc(nameLabel) + '</text>');
+
+    // Bottleneck marker (non-compact only)
+    if (d.isBottleneck && !compact) {
+      parts.push('<text'
+        + ' x="' + cx.toFixed(1) + '"'
+        + ' y="' + (MT + cH + 10) + '"'
+        + ' text-anchor="middle"'
+        + ' font-size="9" font-family="inherit"'
+        + ' fill="#FFCAD4" font-weight="700">&#9650;</text>');
+    }
+  });
+
+  parts.push('</svg>');
+  return parts.join('');
+};
+
+// Main render entry point.
+// hostEl: DOM element to render into.
+// showAll: if true, renders a 2×2 grid of all four metrics.
+FS.Charts.render = function(hostEl, capResult, oeeList, metric, showAll, desResult) {
+  if (!hostEl || !capResult) {
+    if (hostEl) hostEl.innerHTML = '';
+    return;
+  }
+
+  metric = metric || 'util';
+
+  if (showAll) {
+    var metrics = ['util', 'oee', 'wip', 'tp'];
+    var titles  = ['Utilisation %', 'OEE %', 'WIP (est. entities)', 'Throughput / Capacity (pcs/hr)'];
+    var cells = metrics.map(function(m, idx) {
+      var data = FS.Charts.getData(capResult, oeeList, m, desResult);
+      var maxV = (m === 'util' || m === 'oee') ? 100 : undefined;
+      var tLine = (m === 'util' || m === 'oee') ? 100 : undefined;
+      var svg = FS.Charts.buildSVG({
+        data:       data,
+        metric:     m,
+        maxVal:     maxV,
+        targetLine: tLine,
+        w:          370,
+        h:          185,
+        compact:    true
+      });
+      return '<div class="showall-cell">'
+        + '<div class="chart-mini-title">' + titles[idx] + '</div>'
+        + svg
+        + '</div>';
+    });
+    hostEl.innerHTML = '<div class="showall-grid">' + cells.join('') + '</div>';
+
+  } else {
+    var data = FS.Charts.getData(capResult, oeeList, metric, desResult);
+    var maxV = (metric === 'util' || metric === 'oee') ? 100 : undefined;
+    var tLine = null, tLabel = null;
+    if (metric === 'util' || metric === 'oee') { tLine = 100; tLabel = '100%'; }
+
+    var svg = FS.Charts.buildSVG({
+      data:         data,
+      metric:       metric,
+      maxVal:       maxV,
+      targetLine:   tLine,
+      targetLabel:  tLabel,
+      w:            580,
+      h:            230,
+      compact:      false
+    });
+    hostEl.innerHTML = svg;
+  }
+};
+
+
+/* === src/40-ui/compare-ui.js === */
+// compare-ui.js — Mixed vs Dedicated system comparison readout.
+//
+// §5 framing: show the trade honestly, don't pick a winner unless the
+// numbers do. Dedicated cuts C/O loss and lead time but strands utilisation
+// and kills flex; Mixed maximises utilisation but pays changeover and queue.
+// v1: direct labor only — overhead allocation may shift the cost story.
+
+FS.UI = FS.UI || {};
+
+FS.UI.renderCompare = function(compareResult, dedicatedResult, desResult) {
+  var el = document.getElementById('compare-host');
+  if (!el) return;
+  if (!compareResult || !dedicatedResult) { el.innerHTML = ''; return; }
+
+  var m = compareResult.mixed;
+  var d = compareResult.dedicated;
+
+  var f = function(v, dec) {
+    if (v === null || v === undefined || isNaN(v) || !isFinite(v)) return '—';
+    return Number(v).toFixed(dec === undefined ? 1 : dec);
+  };
+
+  // Throughput & LT: use DES mean when available, else analytical
+  var mixedTP = desResult
+    ? f(desResult.throughput.mean * 60, 1) + ' pcs/hr'
+    : f(m.throughput / (FS.SIM_PERIOD / 60), 1) + ' pcs/hr*';
+
+  var mixedLTNote = desResult ? '' : '*';
+  var mixedLTVal  = desResult
+    ? f(desResult.leadTime.mean, 0) + ' min (P90: ' + f(desResult.leadTime.p90, 0) + ')'
+    : f(m.leadTimeMin, 0) + ' min*';
+
+  // Summary table rows
+  var rows = [
+    { label: 'Lines / copies',
+      mixed: '1 (shared)',
+      ded:   dedicatedResult.totalCopies + ' dedicated' },
+    { label: 'Operators (c)',
+      mixed: m.operators,
+      ded:   dedicatedResult.totalOps },
+    { label: 'Bottleneck',
+      mixed: m.bnStation + ' — ' + f(m.bnUtil, 1) + '% util (incl. C/O)',
+      ded:   'none — each line < 100% by design' },
+    { label: 'Changeover loss',
+      mixed: f(m.coLossPct, 1) + '% (availability)',
+      ded:   '0% (eliminated by single type)' },
+    { label: 'Throughput',
+      mixed: mixedTP,
+      ded:   '— (each line independent)' },
+    { label: 'Lead time',
+      mixed: mixedLTVal,
+      ded:   f(d.leadTimeMin, 0) + ' min (touch time, no queue)' },
+    { label: 'Cost / piece',
+      mixed: f(m.costPerPc, 1) + ' THB',
+      ded:   f(d.costPerPc, 1) + ' THB' }
+  ];
+
+  var tableRows = rows.map(function(r) {
+    return '<tr>'
+      + '<td class="cmp-label">' + escHTML(r.label) + '</td>'
+      + '<td class="cmp-mixed">' + escHTML(String(r.mixed)) + '</td>'
+      + '<td class="cmp-ded">'   + escHTML(String(r.ded))   + '</td>'
+      + '</tr>';
+  }).join('');
+
+  // Per-type breakdown for dedicated
+  var typeRows = dedicatedResult.lines.map(function(l) {
+    return '<tr>'
+      + '<td class="cmp-label">' + escHTML(l.type) + '</td>'
+      + '<td>' + l.weeklyQty + '</td>'
+      + '<td>' + l.copies + '</td>'
+      + '<td>' + f(l.utilPerCopy * 100, 0) + '%</td>'
+      + '<td>' + escHTML(l.bnStation) + '</td>'
+      + '<td>' + f(l.leadTimeMin, 0) + '</td>'
+      + '<td>' + f(l.costPerPc, 1) + '</td>'
+      + '</tr>';
+  }).join('');
+
+  // Honest trade-off callout (§5: show the trade, don't pick a winner)
+  var costFavours = m.costPerPc <= d.costPerPc
+    ? 'Cost/piece favours <strong>mixed</strong> (' + f(m.costPerPc,1) + ' vs ' + f(d.costPerPc,1) + ' THB).'
+    : 'Cost/piece favours <strong>dedicated</strong> (' + f(d.costPerPc,1) + ' vs ' + f(m.costPerPc,1) + ' THB).';
+
+  var ltFavours = m.leadTimeMin <= d.leadTimeMin
+    ? 'lead times are similar'
+    : 'dedicated shortens lead time by ~' + Math.round(m.leadTimeMin - d.leadTimeMin) + ' min (touch time; no queue)';
+
+  var desNote = desResult ? '' : '<br><em>*Analytical estimate — run simulation for DES mean + P90.</em>';
+
+  var html = '<div class="compare-section">'
+    + '<div class="compare-header">'
+    + '<span class="compare-title">System compare: Mixed vs Dedicated</span>'
+    + '</div>'
+
+    // ── Side-by-side summary ─────────────────────────────────────────────
+    + '<table class="cmp-table">'
+    + '<thead><tr>'
+    + '<th></th>'
+    + '<th class="cmp-th cmp-th-mixed">Mixed (current line)</th>'
+    + '<th class="cmp-th cmp-th-ded">Dedicated (auto-sized)</th>'
+    + '</tr></thead>'
+    + '<tbody>' + tableRows + '</tbody>'
+    + '</table>'
+    + desNote
+
+    // ── Per-type breakdown ───────────────────────────────────────────────
+    + '<div class="cmp-sub-title">Dedicated breakdown by product type</div>'
+    + '<table class="cmp-table cmp-type-table">'
+    + '<thead><tr>'
+    + '<th>Type</th>'
+    + '<th>Qty/wk</th>'
+    + '<th title="Parallel line copies needed to meet demand">Copies</th>'
+    + '<th title="Utilisation of each copy at this copy count">Util %</th>'
+    + '<th title="Bottleneck station on this dedicated line">BN stn</th>'
+    + '<th title="Touch time lead time (no queue assumed for dedicated)">LT (min)</th>'
+    + '<th>Cost/pc (THB)</th>'
+    + '</tr></thead>'
+    + '<tbody>' + typeRows + '</tbody>'
+    + '<tfoot><tr class="cmp-total">'
+    + '<td><strong>Total</strong></td>'
+    + '<td>' + dedicatedResult.lines.reduce(function(t,l){return t+l.weeklyQty;},0) + '</td>'
+    + '<td><strong>' + dedicatedResult.totalCopies + '</strong></td>'
+    + '<td>—</td><td>—</td>'
+    + '<td>' + f(dedicatedResult.maxLT, 0) + '</td>'
+    + '<td>' + f(dedicatedResult.blendedCost, 1) + '</td>'
+    + '</tr></tfoot>'
+    + '</table>'
+
+    // ── Honest framing callout ───────────────────────────────────────────
+    + '<div class="cmp-callout">'
+    + '<span class="cmp-callout-icon">⚖</span>'
+    + '<span class="cmp-callout-body">'
+    + '<strong>Trade-off (§5 honest framing):</strong> '
+    + 'Dedicated eliminates changeover loss and ' + ltFavours + ', '
+    + 'but requires <strong>' + dedicatedResult.totalCopies + ' line copies</strong> '
+    + 'and <strong>' + dedicatedResult.totalOps + ' operators</strong>, '
+    + 'strands utilisation at ~' + f(d.bnUtil, 0) + '% peak, and eliminates product flexibility. '
+    + 'Mixed uses <strong>' + m.operators + ' operators</strong> but carries '
+    + '<strong>' + f(m.coLossPct,1) + '% C/O loss</strong> and queue congestion at '
+    + escHTML(m.bnStation) + '. '
+    + costFavours
+    + ' v1: direct labor only — overhead and floor space not included.'
+    + '</span>'
+    + '</div>'
+    + '</div>';
+
+  el.innerHTML = html;
+};
+
+
+/* === src/40-ui/controls.js === */
+// controls.js — left-panel UI: scenario inputs, station config, SKU list.
+// Adds to FS.UI namespace (initialised in kpicards.js; guarded here with ||).
+
+FS.UI = FS.UI || {};
+
+// ── Build the controls panel HTML and bind events ─────────────────────────
+FS.UI.buildControls = function() {
+  var el = document.getElementById('ctrl-content');
+  if (!el) return;
+
+  el.innerHTML = FS.UI._controlsHTML();
+  FS.UI._bindControlEvents();
+};
+
+FS.UI._controlsHTML = function() {
+  var stationRows = FS.STATIONS.map(function(st) {
+    return '<div class="station-row" id="stn-row-' + st.id + '">'
+      + '<span class="stn-name" title="' + escAttr(st.name) + '">' + escHTML(st.name) + '</span>'
+      + '<input type="number" id="stn-srv-' + st.id + '" value="' + st.servers
+      + '" min="1" max="10" step="1" title="Parallel servers (c)">'
+      + '<input type="number" id="stn-co-' + st.id + '" value="' + st.coMode
+      + '" min="0" max="60" step="0.5" title="Changeover mode time (min)">'
+      + '</div>';
+  }).join('');
+
+  return ''
+    // ── Data Source ──────────────────────────────────────────────────────
+    + '<div class="ctrl-section">'
+    + '<div class="ctrl-section-title">Data Source</div>'
+    + '<div class="ctrl-radio-group">'
+    + '<label class="ctrl-radio-opt"><input type="radio" name="datasrc" value="sample" checked> Sample (12 SKUs)</label>'
+    + '<label class="ctrl-radio-opt"><input type="radio" name="datasrc" value="manual"> Manual</label>'
+    + '</div>'
+    + '</div>'
+    + '<hr class="ctrl-divider">'
+
+    // ── Simulation ───────────────────────────────────────────────────────
+    + '<div class="ctrl-section">'
+    + '<div class="ctrl-section-title">Simulation</div>'
+    + '<div class="ctrl-field"><label for="cfg-reps">Replications (N)</label>'
+    + '<input type="number" id="cfg-reps" value="20" min="1" max="200" step="1"></div>'
+    + '<div class="ctrl-field"><label for="cfg-seed">Random seed</label>'
+    + '<input type="number" id="cfg-seed" value="42" min="0" max="999999" step="1"></div>'
+    + '<div class="ctrl-field"><label for="cfg-dist">CT distribution</label>'
+    + '<select id="cfg-dist">'
+    + '<option value="triangular" selected>Triangular (default)</option>'
+    + '<option value="normal">Normal (truncated ≥0)</option>'
+    + '<option value="lognormal">Lognormal</option>'
+    + '</select></div>'
+    + '<div class="ctrl-field"><label for="cfg-lotsize">Lot size (changeover model)</label>'
+    + '<input type="number" id="cfg-lotsize" value="50" min="1" max="5000" step="1"></div>'
+    + '</div>'
+    + '<hr class="ctrl-divider">'
+
+    // ── Stations ─────────────────────────────────────────────────────────
+    + '<div class="ctrl-section">'
+    + '<div class="ctrl-section-title">Stations</div>'
+    + '<div class="station-col-head">'
+    + '<span>Station</span><span>c</span><span title="Changeover mode (min)">C/O</span>'
+    + '</div>'
+    + stationRows
+    + '</div>'
+    + '<hr class="ctrl-divider">'
+
+    // ── SKU list ─────────────────────────────────────────────────────────
+    + '<div class="ctrl-section">'
+    + '<div class="ctrl-section-title" style="display:flex;justify-content:space-between;align-items:center">'
+    + '<span>SKUs</span>'
+    + '<button id="btn-add-sku" class="btn-secondary btn-sm">+ Add SKU</button>'
+    + '</div>'
+    + '<div id="sku-list"></div>'
+    + '<div id="add-sku-wrap"></div>'
+    + '</div>';
+};
+
+FS.UI._bindControlEvents = function() {
+  // Data source toggle
+  var radios = document.querySelectorAll('input[name="datasrc"]');
+  radios.forEach(function(r) {
+    r.addEventListener('change', function() {
+      FS.state.dataSource = this.value;
+      if (this.value === 'sample') {
+        FS.state.skus = FS.loadSampleSKUs();
+        FS.UI.renderSKUList();
+        FS.app.runAnalytical();
+      } else {
+        // Manual mode: keep current skus; user adds via form
+        FS.UI.renderSKUList();
+      }
+    });
+  });
+
+  // Simulation config — update on blur/change (not every keystroke)
+  var repsEl = document.getElementById('cfg-reps');
+  if (repsEl) repsEl.addEventListener('change', function() {
+    FS.state.config.reps = Math.max(1, Math.min(200, parseInt(this.value) || 20));
+    this.value = FS.state.config.reps;
+  });
+
+  var seedEl = document.getElementById('cfg-seed');
+  if (seedEl) seedEl.addEventListener('change', function() {
+    FS.state.config.seed = Math.max(0, parseInt(this.value) || 42);
+    this.value = FS.state.config.seed;
+  });
+
+  var distEl = document.getElementById('cfg-dist');
+  if (distEl) distEl.addEventListener('change', function() {
+    FS.state.config.dist = this.value;
+  });
+
+  var lotEl = document.getElementById('cfg-lotsize');
+  if (lotEl) lotEl.addEventListener('change', function() {
+    FS.state.config.lotSize = Math.max(1, parseInt(this.value) || 50);
+    this.value = FS.state.config.lotSize;
+    FS.app.runAnalytical();   // lot size drives changeover model
+  });
+
+  // Station server counts and C/O modes
+  FS.STATIONS.forEach(function(st) {
+    var srvEl = document.getElementById('stn-srv-' + st.id);
+    var coEl  = document.getElementById('stn-co-' + st.id);
+    if (srvEl) {
+      srvEl.addEventListener('change', function() {
+        st.servers = Math.max(1, parseInt(this.value) || 1);
+        this.value = st.servers;
+        FS.app.runAnalytical();
+      });
+    }
+    if (coEl) {
+      coEl.addEventListener('change', function() {
+        st.coMode = Math.max(0, parseFloat(this.value) || 5);
+        this.value = st.coMode;
+        FS.app.runAnalytical();
+      });
+    }
+  });
+
+  // Add SKU button
+  var addBtn = document.getElementById('btn-add-sku');
+  if (addBtn) {
+    addBtn.addEventListener('click', function() {
+      FS.UI.toggleAddSKUForm();
+    });
+  }
+};
+
+// ── SKU list (compact preview in controls) ────────────────────────────────
+FS.UI.renderSKUList = function() {
+  var el = document.getElementById('sku-list');
+  if (!el) return;
+
+  var skus = FS.state.skus;
+  if (!skus.length) {
+    el.innerHTML = '<p style="color:#B7B8B9;font-size:11px;padding:4px 0">No SKUs loaded.</p>';
+    return;
+  }
+
+  var shown = skus.slice(0, 14);
+  var rows = shown.map(function(s) {
+    return '<tr>'
+      + '<td>' + escHTML(s.id || s.skuId || '') + '</td>'
+      + '<td>' + escHTML(s.type)                 + '</td>'
+      + '<td style="text-align:right">' + s.weeklyQty + '</td>'
+      + '</tr>';
+  });
+  if (skus.length > 14) {
+    rows.push('<tr><td colspan="3" style="color:#B7B8B9;font-style:italic;font-size:10px">'
+      + '… ' + (skus.length - 14) + ' more</td></tr>');
+  }
+
+  el.innerHTML = '<table class="sku-table">'
+    + '<thead><tr><th>SKU</th><th>Type</th><th style="text-align:right">Qty/wk</th></tr></thead>'
+    + '<tbody>' + rows.join('') + '</tbody>'
+    + '</table>';
+};
+
+// ── Add-SKU inline form ───────────────────────────────────────────────────
+FS.UI._addSKUVisible = false;
+
+FS.UI.toggleAddSKUForm = function() {
+  var wrap = document.getElementById('add-sku-wrap');
+  if (!wrap) return;
+  if (FS.UI._addSKUVisible) {
+    wrap.innerHTML = '';
+    FS.UI._addSKUVisible = false;
+    return;
+  }
+  FS.UI._addSKUVisible = true;
+
+  var typeOpts = FS.PRODUCT_TYPES.map(function(t) {
+    return '<option value="' + escAttr(t) + '">' + escHTML(t) + '</option>';
+  }).join('');
+
+  var ctFields = FS.STATIONS.map(function(st) {
+    return '<div>'
+      + '<label>' + escHTML(st.name) + '</label>'
+      + '<input type="number" id="ns-ct-' + st.id + '" value="0" min="0" step="0.1"'
+      + ' placeholder="0 = skip">'
+      + '</div>';
+  }).join('');
+
+  wrap.innerHTML = '<div class="add-sku-form">'
+    + '<div class="form-grid">'
+    + '<div><label>SKU ID</label>'
+    + '<input type="text" id="ns-id" placeholder="e.g. S013" maxlength="20"></div>'
+    + '<div><label>Qty / week</label>'
+    + '<input type="number" id="ns-qty" value="50" min="1"></div>'
+    + '<div class="full"><label>Product type</label>'
+    + '<select id="ns-type">' + typeOpts + '</select></div>'
+    + '<div class="full"><label>CT variability</label>'
+    + '<select id="ns-var">'
+    + '<option value="low">Low (±10%)</option>'
+    + '<option value="med" selected>Medium (±20%)</option>'
+    + '<option value="high">High (±35%)</option>'
+    + '</select></div>'
+    + '</div>'
+    + '<div style="font-size:9.5px;color:#B7B8B9;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px">Cycle times (min/piece · 0 = skip)</div>'
+    + '<div class="form-grid">' + ctFields + '</div>'
+    + '<div class="form-actions">'
+    + '<button id="ns-submit" class="btn-primary btn-sm">Add SKU</button>'
+    + '<button id="ns-cancel" class="btn-secondary btn-sm">Cancel</button>'
+    + '</div>'
+    + '</div>';
+
+  // Pre-fill CTs based on type selection
+  var typeSelect = document.getElementById('ns-type');
+  if (typeSelect) {
+    typeSelect.addEventListener('change', function() {
+      FS.UI._prefillCTs(this.value);
+    });
+    FS.UI._prefillCTs(typeSelect.value);
+  }
+
+  document.getElementById('ns-submit').addEventListener('click', FS.UI._submitAddSKU);
+  document.getElementById('ns-cancel').addEventListener('click', function() {
+    wrap.innerHTML = '';
+    FS.UI._addSKUVisible = false;
+  });
+};
+
+// Pre-fill CT defaults based on product type archetype
+FS.UI._prefillCTs = function(type) {
+  // Representative CTs from SAMPLE_CSV archetypes (min/piece)
+  var defaults = {
+    ring:      [1.5, 2.5, 3.5, 8.0, 7.0, 0.5, 1.5],
+    charm:     [1.3, 1.9, 3.0, 6.5, 5.5, 0.6, 1.3],
+    bracelet:  [1.8, 2.8, 4.0, 0,   0,   0.7, 1.6],
+    necklace:  [1.5, 2.5, 4.0, 0,   0,   0.6, 1.4],
+    chain:     [1.1, 1.6, 0,   0,   0,   0.5, 1.0]
+  };
+  var cts = defaults[type] || [0, 0, 0, 0, 0, 0, 0];
+  FS.STATIONS.forEach(function(st, i) {
+    var inp = document.getElementById('ns-ct-' + st.id);
+    if (inp) inp.value = cts[i] || 0;
+  });
+};
+
+FS.UI._submitAddSKU = function() {
+  var idEl  = document.getElementById('ns-id');
+  var qtyEl = document.getElementById('ns-qty');
+  var tyEl  = document.getElementById('ns-type');
+  var vrEl  = document.getElementById('ns-var');
+
+  var skuId = (idEl ? idEl.value.trim() : '') || ('SKU' + (FS.state.skus.length + 1));
+  var qty   = Math.max(1, parseInt(qtyEl ? qtyEl.value : 50) || 50);
+  var type  = tyEl  ? tyEl.value  : 'ring';
+  var vari  = vrEl  ? vrEl.value  : 'med';
+
+  var cts = FS.STATIONS.map(function(st) {
+    var inp = document.getElementById('ns-ct-' + st.id);
+    return inp ? Math.max(0, parseFloat(inp.value) || 0) : 0;
+  });
+
+  // Validate at least one non-zero CT
+  var hasRoute = cts.some(function(c) { return c > 0; });
+  if (!hasRoute) {
+    alert('At least one cycle time must be > 0 to define a routing.');
+    return;
+  }
+
+  FS.state.skus.push({
+    id:          skuId,   // consistent with CSV parser (FS.parseSKURow uses .id)
+    type:        type,
+    weeklyQty:   qty,
+    cts:         cts,
+    variability: vari
+  });
+
+  var wrap = document.getElementById('add-sku-wrap');
+  if (wrap) wrap.innerHTML = '';
+  FS.UI._addSKUVisible = false;
+
+  FS.UI.renderSKUList();
+  FS.app.runAnalytical();
+};
+
+// ── Sync control UI values from FS.state (used after JSON load) ───────────
+FS.UI.syncControlsFromState = function() {
+  var cfg = FS.state.config;
+
+  var el;
+  el = document.getElementById('cfg-reps');    if (el) el.value = cfg.reps;
+  el = document.getElementById('cfg-seed');    if (el) el.value = cfg.seed;
+  el = document.getElementById('cfg-dist');    if (el) el.value = cfg.dist;
+  el = document.getElementById('cfg-lotsize'); if (el) el.value = cfg.lotSize;
+
+  FS.STATIONS.forEach(function(st) {
+    el = document.getElementById('stn-srv-' + st.id);
+    if (el) el.value = st.servers;
+    el = document.getElementById('stn-co-' + st.id);
+    if (el) el.value = st.coMode;
+  });
+};
+
+
+/* === src/40-ui/icons.js === */
+// icons.js — 2D clean inline-SVG station icons.
+// Each function returns an SVG string (viewBox 0 0 36 36).
+// Stroke-only, no fill (flat, brand-correct).
+// Used by the layout canvas (Phase 4) and by any inline station references.
+
+FS.ICONS = {};
+
+FS.ICONS.grinding = function(stroke) {
+  stroke = stroke || '#000000';
+  // Abrasive disc: outer ring + center ring + 4 radial marks
+  return '<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'
+    + '<circle cx="18" cy="18" r="12" stroke="' + stroke + '" stroke-width="2.5" fill="none"/>'
+    + '<circle cx="18" cy="18" r="4.5" stroke="' + stroke + '" stroke-width="2" fill="none"/>'
+    + '<line x1="18" y1="3"  x2="18" y2="8"  stroke="' + stroke + '" stroke-width="2.5"/>'
+    + '<line x1="18" y1="28" x2="18" y2="33" stroke="' + stroke + '" stroke-width="2.5"/>'
+    + '<line x1="3"  y1="18" x2="8"  y2="18" stroke="' + stroke + '" stroke-width="2.5"/>'
+    + '<line x1="28" y1="18" x2="33" y2="18" stroke="' + stroke + '" stroke-width="2.5"/>'
+    + '</svg>';
+};
+
+FS.ICONS.polishing = function(stroke) {
+  stroke = stroke || '#000000';
+  // Buffing wheel: outer ring + dashed inner ring + center dot
+  return '<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'
+    + '<circle cx="18" cy="18" r="13" stroke="' + stroke + '" stroke-width="2.5" fill="none"/>'
+    + '<circle cx="18" cy="18" r="7"  stroke="' + stroke + '" stroke-width="1.5" fill="none"'
+    + ' stroke-dasharray="3.5 2.5"/>'
+    + '<circle cx="18" cy="18" r="2.5" fill="' + stroke + '"/>'
+    + '</svg>';
+};
+
+FS.ICONS.assembly = function(stroke) {
+  stroke = stroke || '#000000';
+  // Two rectangular blocks joining with an arrow
+  return '<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'
+    + '<rect x="2" y="12" width="12" height="12" rx="2"'
+    + ' stroke="' + stroke + '" stroke-width="2.5" fill="none"/>'
+    + '<rect x="22" y="12" width="12" height="12" rx="2"'
+    + ' stroke="' + stroke + '" stroke-width="2.5" fill="none"/>'
+    + '<line x1="14" y1="18" x2="19" y2="18" stroke="' + stroke + '" stroke-width="2"/>'
+    + '<polyline points="17,15.5 20,18 17,20.5"'
+    + ' stroke="' + stroke + '" stroke-width="2" fill="none" stroke-linejoin="round"/>'
+    + '</svg>';
+};
+
+FS.ICONS.enamel = function(stroke) {
+  stroke = stroke || '#000000';
+  // Paint drop: teardrop shape
+  return '<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'
+    + '<path d="M18 5 C18 5 8 17 8 22 A10 10 0 0 0 28 22 C28 17 18 5 18 5 Z"'
+    + ' stroke="' + stroke + '" stroke-width="2.5" fill="none" stroke-linejoin="round"/>'
+    + '<circle cx="14.5" cy="24" r="1.5" fill="' + stroke + '" opacity="0.35"/>'
+    + '</svg>';
+};
+
+FS.ICONS.tumbling = function(stroke) {
+  stroke = stroke || '#000000';
+  // Barrel / drum: rounded rect with horizontal ribs
+  return '<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'
+    + '<rect x="5" y="10" width="26" height="16" rx="8"'
+    + ' stroke="' + stroke + '" stroke-width="2.5" fill="none"/>'
+    + '<line x1="10" y1="15" x2="26" y2="15"'
+    + ' stroke="' + stroke + '" stroke-width="1.5" opacity="0.45"/>'
+    + '<line x1="10" y1="21" x2="26" y2="21"'
+    + ' stroke="' + stroke + '" stroke-width="1.5" opacity="0.45"/>'
+    + '</svg>';
+};
+
+FS.ICONS.inspection = function(stroke) {
+  stroke = stroke || '#000000';
+  // Magnifying glass
+  return '<svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg">'
+    + '<circle cx="15" cy="15" r="9" stroke="' + stroke + '" stroke-width="2.5" fill="none"/>'
+    + '<line x1="21.5" y1="21.5" x2="31" y2="31"'
+    + ' stroke="' + stroke + '" stroke-width="2.5" stroke-linecap="round"/>'
+    + '</svg>';
+};
+
+// Return the SVG string for a station by its numeric ID.
+FS.STATION_ICON = function(id, stroke) {
+  var icons = [
+    FS.ICONS.grinding,    // 0 Grinding
+    FS.ICONS.polishing,   // 1 Polishing
+    FS.ICONS.assembly,    // 2 Assembly
+    FS.ICONS.enamel,      // 3 Enamel-1
+    FS.ICONS.enamel,      // 4 Enamel-2 (same visual, two sequential coats)
+    FS.ICONS.tumbling,    // 5 Tumbling
+    FS.ICONS.inspection   // 6 Inspection
+  ];
+  var fn = icons[id];
+  if (!fn) fn = FS.ICONS.inspection;
+  return fn(stroke);
+};
+
+
+/* === src/40-ui/kpicards.js === */
+// kpicards.js — KPI card renderer.
+// Nine cards (§6): Throughput, Lead time, WIP, Bottleneck, OEE, RTY,
+// Line balance, Cost/pc, Takt vs eff CT.
+// Each card: figure + one-line plain-factory meaning on hover (data-tip CSS tooltip).
+// Bottleneck card gets --pink border; uncertainty = P90 shown in sub-line.
+
+FS.UI = FS.UI || {};
+
+FS.UI.setStatus = function(msg) {
+  var el = document.getElementById('status-text');
+  if (el) el.textContent = msg;
+};
+
+// ── Render all 9 KPI cards ─────────────────────────────────────────────────
+FS.UI.renderKPIs = function(cap, oeeList, rty, cost, des) {
+  var el = document.getElementById('kpi-grid');
+  if (!el) return;
+  if (!cap) { el.innerHTML = ''; return; }
+
+  var f = function(v, d) {
+    if (v === null || v === undefined || isNaN(v) || !isFinite(v)) return '—';
+    return Number(v).toFixed(d === undefined ? 1 : d);
+  };
+
+  var bnName = cap.bn ? cap.bn.name : '—';
+  var bnUtil = cap.bn ? cap.bn.utilWithCO * 100 : 0;
+
+  // OEE line average (active stations only)
+  var oeeAvg = 0, oeeN = 0;
+  if (oeeList && oeeList.length) {
+    oeeList.forEach(function(o) { oeeAvg += o.oee; oeeN++; });
+    oeeAvg = oeeN ? oeeAvg / oeeN : 0;
+  }
+
+  // ── 1. Throughput ────────────────────────────────────────────────────────
+  var tpVal, tpSub;
+  if (des) {
+    tpVal = f(des.throughput.mean * 60, 1);
+    tpSub = 'P90: ' + f(des.throughput.p90 * 60, 1) + ' pcs/hr  ·  ' + des.reps + ' reps';
+  } else {
+    tpVal = f(cap.lineCapHr, 1);
+    tpSub = 'analytical ceiling (lot size ' + cap.lotSize + ')';
+  }
+
+  // ── 2. Lead time ─────────────────────────────────────────────────────────
+  var ltVal, ltSub;
+  if (des) {
+    ltVal = f(des.leadTime.mean, 0);
+    ltSub = 'P90: ' + f(des.leadTime.p90, 0) + ' min';
+  } else {
+    // Touch time estimate: sum of effective CTs at each active station
+    var ltEst = cap.active.reduce(function(s, st) { return s + st.effCT; }, 0);
+    ltVal = f(ltEst, 0);
+    ltSub = 'touch time est. (no queue)';
+  }
+
+  // ── 3. WIP ────────────────────────────────────────────────────────────────
+  var wipVal, wipSub;
+  if (des) {
+    wipVal = f(des.wip.mean, 1);
+    wipSub = 'P90: ' + f(des.wip.p90, 1) + ' pcs  ·  WIP=TP×LT';
+  } else {
+    // Little's Law estimate: WIP = TP_min × LT_est
+    var ltEst2 = cap.active.reduce(function(s, st) { return s + st.effCT; }, 0);
+    var wipEst = (cap.lineCapPeriod / cap.tPer) * ltEst2;
+    wipVal = f(wipEst, 1);
+    wipSub = 'Little\'s Law est.';
+  }
+
+  // ── 4. Bottleneck ─────────────────────────────────────────────────────────
+  var bnSub = f(bnUtil, 1) + '% utilised (with C/O)';
+  if (cap.bn) {
+    var bnCoLoss = ((1 - cap.bn.avail_co) * 100);
+    if (bnCoLoss > 0.5) bnSub += '  ·  C/O loss ' + f(bnCoLoss, 1) + '%';
+  }
+
+  // ── 5. OEE ────────────────────────────────────────────────────────────────
+  var oeeVal = f(oeeAvg * 100, 1);
+  var oeeSub;
+  if (oeeList && oeeList.length) {
+    var minOEE = oeeList.reduce(function(m, o) { return Math.min(m, o.oee); }, 1);
+    oeeSub = 'min station: ' + f(minOEE * 100, 1) + '%  ·  A×P×Q';
+  } else {
+    oeeSub = 'A×P×Q';
+  }
+
+  // ── 6. RTY ────────────────────────────────────────────────────────────────
+  var rtyVal  = f(rty ? rty.overall * 100 : null, 2);
+  var rtyDefPct = rty ? rty.defectPct : 0;
+  var rtySub  = f(rtyDefPct, 2) + '% hidden factory (rework + scrap)';
+
+  // ── 7. Line balance ───────────────────────────────────────────────────────
+  var balVal  = f(cap.balance, 1);
+  var balLoss = 100 - (cap.balance || 0);
+  var balSub  = f(balLoss, 1) + '% idle capacity stranded behind BN';
+
+  // ── 8. Cost / piece ───────────────────────────────────────────────────────
+  var costVal = f(cost ? cost.blendedCostTHB : null, 1);
+  var costSub = cost
+    ? 'touch time ' + f(cost.blendedTouchTimeMin, 1) + ' min  ·  168 THB/hr'
+    : '168 THB/hr (v1: direct labor only)';
+
+  // ── 9. Takt vs eff CT ─────────────────────────────────────────────────────
+  var taktVal = f(cap.takt, 1);
+  var bnEffCT = cap.bn ? cap.bn.effCT : 0;
+  var taktStatus = '';
+  if (cap.taktMet === true)  taktStatus = ' ✓ met';
+  if (cap.taktMet === false) taktStatus = ' ✗ not met';
+  var taktSub = 'BN eff CT: ' + f(bnEffCT, 1) + ' min/pc' + taktStatus;
+
+  // ── Card definitions ──────────────────────────────────────────────────────
+  var cards = [
+    {
+      label: 'Throughput',
+      value: tpVal,
+      unit:  'pcs/hr',
+      sub:   tpSub,
+      tip:   'Pieces completing the full line per hour. Formula: completions / simulated time × 60. '
+           + (des ? 'DES mean of ' + des.reps + ' reps.' : 'Analytical ceiling shown.'),
+      isBn:  false
+    },
+    {
+      label: 'Lead time',
+      value: ltVal,
+      unit:  'min',
+      sub:   ltSub,
+      tip:   'End-to-end time: enter Grinding → exit Inspection. '
+           + 'Formula: exit_time − enter_time per entity. High P90 signals queue congestion.',
+      isBn:  false
+    },
+    {
+      label: 'WIP',
+      value: wipVal,
+      unit:  'pcs',
+      sub:   wipSub,
+      tip:   'Time-average pieces in the system. Formula: Σ(sojourn_time) / T. '
+           + 'Little\'s Law: WIP = Throughput_per_min × Lead_time_min.',
+      isBn:  false
+    },
+    {
+      label: 'Bottleneck',
+      value: bnName,
+      unit:  '',
+      sub:   bnSub,
+      tip:   'Station with highest utilisation — sets the line\'s throughput ceiling. '
+           + 'Formula: bottleneck = max(utilWithCO_j). '
+           + 'Reduce its load first (SMED, rebalance, add capacity) for the largest gain.',
+      isBn:  true,
+      badge: 'BN'
+    },
+    {
+      label: 'OEE',
+      value: oeeVal,
+      unit:  '%',
+      sub:   oeeSub,
+      tip:   'Line-average OEE = Availability × Performance × Quality. '
+           + 'Changeover is Availability loss — SMED moves this number visibly. '
+           + 'v1: Performance=1 (no speed-loss model), Quality per defect rate.',
+      isBn:  false
+    },
+    {
+      label: 'RTY',
+      value: rtyVal,
+      unit:  '%',
+      sub:   rtySub,
+      tip:   'Rolled Throughput Yield: probability a piece passes every step first time. '
+           + 'Formula: RTY = Π(1 − defect_rate_i). '
+           + 'RTY < FPY when rework is hidden — both numbers matter.',
+      isBn:  false
+    },
+    {
+      label: 'Line balance',
+      value: balVal,
+      unit:  '%',
+      sub:   balSub,
+      tip:   'How evenly work is spread across stations. '
+           + 'Formula: Σ(effCT_j) / (n × max_effCT). '
+           + 'Low % = idle capacity stranded behind the bottleneck → ECRS / rebalance.',
+      isBn:  false
+    },
+    {
+      label: 'Cost / piece',
+      value: costVal,
+      unit:  'THB',
+      sub:   costSub,
+      tip:   'Direct labor only (v1). '
+           + 'Formula: (Σ CT_min / 60) × 168 THB/hr. '
+           + 'Overhead and material excluded — do not use as full costing.',
+      isBn:  false
+    },
+    {
+      label: 'Takt vs BN CT',
+      value: taktVal,
+      unit:  'min/pc',
+      sub:   taktSub,
+      tip:   'Takt = net available time / demand. '
+           + 'Must be ≥ bottleneck effective CT to meet customer demand. '
+           + 'Takt < eff CT means the line cannot keep pace — add capacity or reduce CT.',
+      isBn:  false
+    }
+  ];
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  el.innerHTML = cards.map(function(c) {
+    var cls = 'kpi-card' + (c.isBn ? ' bottleneck' : '');
+    return '<div class="' + cls + '" data-tip="' + escAttr(c.tip) + '">'
+      + (c.badge
+          ? '<div class="kpi-badge">' + escHTML(c.badge) + '</div>'
+          : '')
+      + '<div class="kpi-label">' + escHTML(c.label) + '</div>'
+      + '<div class="kpi-value">'
+          + escHTML(String(c.value))
+          + (c.unit ? '<span class="kpi-unit">' + escHTML(c.unit) + '</span>' : '')
+      + '</div>'
+      + '<div class="kpi-sub">' + escHTML(String(c.sub || '')) + '</div>'
+      + '</div>';
+  }).join('');
+};
+
+
+/* === src/40-ui/layout-canvas.js === */
+// layout-canvas.js — 2D animated entity flow on SVG canvas.
+//
+// Shows ONE representative DES replication playing back in real time.
+// Entities = colored dots by product type, flowing station → station.
+// Queue = stacked dots above station. Service = dot at station center.
+// Travel = dot lerping between station positions.
+//
+// Playback speeds: 1× = 2 sim-min/ms, 4× = 8, 16× = 32.
+// One work-week (2550 min) completes in ~21s / 5s / 1.3s.
+
+FS.LayoutCanvas = {};
+
+// ── Product type → brand chart color ──────────────────────────────────────
+FS.LayoutCanvas.TYPE_COLORS = {
+  ring:      '#58A7AF',   // teal
+  charm:     '#F97C89',   // coral
+  bracelet:  '#FEAD77',   // orange
+  necklace:  '#9EB356',   // green
+  chain:     '#635C8A'    // purple
+};
+
+FS.LayoutCanvas._typeColor = function(type) {
+  return FS.LayoutCanvas.TYPE_COLORS[type] || '#B7B8B9';
+};
+
+// ── State ─────────────────────────────────────────────────────────────────
+FS.LayoutCanvas._host       = null;   // DOM element
+FS.LayoutCanvas._svgEl      = null;   // <svg> element
+FS.LayoutCanvas._entitiesEl = null;   // <g> for entity dots (updated each frame)
+FS.LayoutCanvas._data       = null;   // { allEntities, tSim }
+FS.LayoutCanvas._simTime    = 0;
+FS.LayoutCanvas._lastWall   = null;
+FS.LayoutCanvas._paused     = true;
+FS.LayoutCanvas._speed      = 2;     // sim-min per wall-ms (1× default)
+FS.LayoutCanvas._rafId      = null;
+
+// ── Viewbox geometry ──────────────────────────────────────────────────────
+// Station layout: x=100–1000, y=300 (from layout.js).
+// Viewbox shows y from 80 to 370 (290 units tall).
+FS.LayoutCanvas.VB = { x: 0, y: 80, w: 1100, h: 290 };
+
+// ── Initialise the static SVG structure ──────────────────────────────────
+FS.LayoutCanvas.init = function(hostEl) {
+  if (!hostEl) return;
+  FS.LayoutCanvas._host = hostEl;
+
+  var vb = FS.LayoutCanvas.VB;
+  var vbStr = vb.x + ' ' + vb.y + ' ' + vb.w + ' ' + vb.h;
+
+  var parts = [];
+  parts.push('<svg id="anim-svg" viewBox="' + vbStr + '" preserveAspectRatio="xMidYMid meet"'
+    + ' xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block">');
+
+  // ── Background ────────────────────────────────────────────────────────
+  parts.push('<rect x="' + vb.x + '" y="' + vb.y + '" width="' + vb.w + '" height="' + vb.h
+    + '" fill="white"/>');
+
+  // ── Station connection line (backbone) ────────────────────────────────
+  var fx = FS.STATION_LAYOUT[0].x;
+  var lx = FS.STATION_LAYOUT[FS.STATION_LAYOUT.length - 1].x;
+  parts.push('<line x1="' + fx + '" y1="300" x2="' + lx + '" y2="300"'
+    + ' stroke="#EBEBEB" stroke-width="3"/>');
+
+  // ── Station icons (inline SVG content) ────────────────────────────────
+  FS.STATIONS.forEach(function(st) {
+    var lay = FS.STATION_LAYOUT[st.id];
+    var iconFull = FS.STATION_ICON(st.id, '#333333');
+    // Strip outer <svg> wrapper to embed inner content in parent SVG
+    var inner = iconFull.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+
+    // Station background box
+    parts.push('<rect x="' + (lay.x - 22) + '" y="' + (lay.y - 22)
+      + '" width="44" height="44" rx="5" fill="white" stroke="#EBEBEB" stroke-width="1"/>');
+
+    // Icon group translated to station position
+    parts.push('<g transform="translate(' + (lay.x - 18) + ',' + (lay.y - 18) + ')" opacity="0.7">'
+      + inner + '</g>');
+
+    // Station name
+    parts.push('<text x="' + lay.x + '" y="' + (lay.y + 36)
+      + '" text-anchor="middle" font-size="10" font-family="inherit" fill="#888">'
+      + escHTML(st.name) + '</text>');
+  });
+
+  // ── Entity group (updated each frame via innerHTML) ───────────────────
+  parts.push('<g id="anim-entities"></g>');
+
+  // ── Legend ────────────────────────────────────────────────────────────
+  var lx0 = 15, ly = 92;
+  parts.push('<text x="' + lx0 + '" y="' + ly
+    + '" font-size="9" font-family="inherit" fill="#B7B8B9" font-weight="600"'
+    + ' letter-spacing="0.06em" text-transform="uppercase">Entity type:</text>');
+  var types = Object.keys(FS.LayoutCanvas.TYPE_COLORS);
+  types.forEach(function(t, i) {
+    var lxi = lx0 + 82 + i * 80;
+    parts.push('<circle cx="' + lxi + '" cy="' + (ly - 3) + '" r="4.5" fill="'
+      + FS.LayoutCanvas.TYPE_COLORS[t] + '"/>');
+    parts.push('<text x="' + (lxi + 8) + '" y="' + ly
+      + '" font-size="9" font-family="inherit" fill="#888">' + escHTML(t) + '</text>');
+  });
+
+  // ── Time display ──────────────────────────────────────────────────────
+  parts.push('<text id="anim-time-label" x="' + (vb.x + vb.w - 10) + '" y="' + (vb.y + vb.h - 6)
+    + '" text-anchor="end" font-size="10" font-family="inherit" fill="#B7B8B9">t = 0 min</text>');
+
+  parts.push('</svg>');
+  hostEl.innerHTML = parts.join('');
+
+  FS.LayoutCanvas._svgEl      = document.getElementById('anim-svg');
+  FS.LayoutCanvas._entitiesEl = document.getElementById('anim-entities');
+};
+
+// ── Load engine result and optionally start playback ─────────────────────
+FS.LayoutCanvas.loadResult = function(engineResult) {
+  FS.LayoutCanvas._data     = engineResult;
+  FS.LayoutCanvas._simTime  = 0;
+  FS.LayoutCanvas._lastWall = null;
+  FS.LayoutCanvas._paused   = true;
+  FS.LayoutCanvas._renderFrame(0);
+  FS.LayoutCanvas._syncPlayBtn();
+};
+
+FS.LayoutCanvas.loadAndPlay = function(engineResult) {
+  FS.LayoutCanvas.loadResult(engineResult);
+  FS.LayoutCanvas.play();
+};
+
+// ── Playback controls ─────────────────────────────────────────────────────
+FS.LayoutCanvas.play = function() {
+  if (!FS.LayoutCanvas._data) return;
+  FS.LayoutCanvas._paused = false;
+  FS.LayoutCanvas._lastWall = null;
+  FS.LayoutCanvas._syncPlayBtn();
+  if (!FS.LayoutCanvas._rafId) {
+    FS.LayoutCanvas._rafId = requestAnimationFrame(FS.LayoutCanvas._animate);
+  }
+};
+
+FS.LayoutCanvas.pause = function() {
+  FS.LayoutCanvas._paused = true;
+  FS.LayoutCanvas._syncPlayBtn();
+};
+
+FS.LayoutCanvas.togglePlay = function() {
+  if (FS.LayoutCanvas._paused) FS.LayoutCanvas.play();
+  else FS.LayoutCanvas.pause();
+};
+
+FS.LayoutCanvas.reset = function() {
+  FS.LayoutCanvas._paused  = true;
+  FS.LayoutCanvas._simTime = 0;
+  FS.LayoutCanvas._lastWall = null;
+  FS.LayoutCanvas._syncPlayBtn();
+  FS.LayoutCanvas._renderFrame(0);
+};
+
+FS.LayoutCanvas.setSpeed = function(simMinPerMs) {
+  FS.LayoutCanvas._speed = simMinPerMs;
+  // Highlight the active speed button
+  document.querySelectorAll('.anim-speed').forEach(function(btn) {
+    var active = (+btn.dataset.speed === simMinPerMs);
+    btn.classList.toggle('active', active);
+    btn.style.fontWeight = active ? '700' : '400';
+    btn.style.borderColor = active ? '#000' : '';
+  });
+};
+
+FS.LayoutCanvas._syncPlayBtn = function() {
+  var btn = document.getElementById('anim-play');
+  if (!btn) return;
+  btn.textContent = FS.LayoutCanvas._paused ? '▶ Play' : '⏸ Pause';
+};
+
+// ── Animation loop ────────────────────────────────────────────────────────
+FS.LayoutCanvas._animate = function(wallTs) {
+  FS.LayoutCanvas._rafId = null;
+  if (FS.LayoutCanvas._paused || !FS.LayoutCanvas._data) return;
+
+  if (FS.LayoutCanvas._lastWall !== null) {
+    var dt = wallTs - FS.LayoutCanvas._lastWall;
+    FS.LayoutCanvas._simTime += dt * FS.LayoutCanvas._speed;
+  }
+  FS.LayoutCanvas._lastWall = wallTs;
+
+  var tMax = FS.LayoutCanvas._data.tSim;
+  if (FS.LayoutCanvas._simTime >= tMax) {
+    FS.LayoutCanvas._simTime = tMax;
+    FS.LayoutCanvas._renderFrame(tMax);
+    FS.LayoutCanvas._paused = true;
+    FS.LayoutCanvas._syncPlayBtn();
+    return;
+  }
+
+  FS.LayoutCanvas._renderFrame(FS.LayoutCanvas._simTime);
+  FS.LayoutCanvas._rafId = requestAnimationFrame(FS.LayoutCanvas._animate);
+};
+
+// ── Render one frame at simulated time t ──────────────────────────────────
+FS.LayoutCanvas._renderFrame = function(t) {
+  if (!FS.LayoutCanvas._entitiesEl || !FS.LayoutCanvas._data) return;
+
+  var allEntities = FS.LayoutCanvas._data.allEntities;
+  var parts = [];
+
+  // Compute entity states at time t
+  var queuesByStation = {};   // stIdx → [{type, arriveTime}]
+  var serviceList = [];       // [{type, x, y}]
+  var travelList = [];        // [{type, x, y}]
+
+  var i, j, h, cur, next, lay, fromLay, toLay, prog, dur;
+
+  for (i = 0; i < allEntities.length; i++) {
+    var entity = allEntities[i];
+    if (entity.enterTime < 0 || entity.enterTime > t) continue;
+    if (entity.exitTime >= 0 && entity.exitTime < t) continue;
+
+    h = entity.history;
+    var placed = false;
+
+    for (j = 0; j < h.length; j++) {
+      cur = h[j];
+
+      // At this station (queue or service)
+      if (t >= cur.arriveTime && t <= cur.finishTime) {
+        if (t < cur.seizeTime) {
+          // In queue
+          if (!queuesByStation[cur.stIdx]) queuesByStation[cur.stIdx] = [];
+          queuesByStation[cur.stIdx].push({ type: entity.type, arriveTime: cur.arriveTime });
+        } else {
+          // In service
+          lay = FS.STATION_LAYOUT[cur.stIdx];
+          serviceList.push({ type: entity.type, x: lay.x, y: lay.y });
+        }
+        placed = true;
+        break;
+      }
+
+      // In transit to next station
+      if (j < h.length - 1) {
+        next = h[j + 1];
+        if (t > cur.finishTime && t < next.arriveTime) {
+          fromLay = FS.STATION_LAYOUT[cur.stIdx];
+          toLay   = FS.STATION_LAYOUT[next.stIdx];
+          dur     = next.arriveTime - cur.finishTime;
+          prog    = dur > 0 ? (t - cur.finishTime) / dur : 1;
+          travelList.push({
+            type: entity.type,
+            x: fromLay.x + (toLay.x - fromLay.x) * prog,
+            y: fromLay.y + (toLay.y - fromLay.y) * prog
+          });
+          placed = true;
+          break;
+        }
+      }
+    }
+    // If not placed: entity entered but hasn't reached history[0] yet (same time)
+    // or is in a gap at the end — skip rendering
+  }
+
+  // ── Draw queue dots ─────────────────────────────────────────────────────
+  var stKey;
+  for (stKey in queuesByStation) {
+    if (!queuesByStation.hasOwnProperty(stKey)) continue;
+    lay = FS.STATION_LAYOUT[+stKey];
+    var queue = queuesByStation[stKey];
+    // Sort by arriveTime (FIFO: earlier = lower slot = closer to station)
+    queue.sort(function(a, b) { return a.arriveTime - b.arriveTime; });
+    var maxShow = 16;
+    for (var k = 0; k < Math.min(queue.length, maxShow); k++) {
+      var col = k % 2;
+      var row = Math.floor(k / 2);
+      var qx  = lay.x + (col === 0 ? -8 : 8);
+      var qy  = lay.y - 38 - row * 13;
+      parts.push('<circle cx="' + qx + '" cy="' + qy.toFixed(0)
+        + '" r="4.5" fill="' + FS.LayoutCanvas._typeColor(queue[k].type) + '" opacity="0.75"/>');
+    }
+    if (queue.length > maxShow) {
+      var overflowY = lay.y - 38 - Math.ceil(maxShow / 2) * 13 - 8;
+      parts.push('<text x="' + lay.x + '" y="' + overflowY
+        + '" text-anchor="middle" font-size="9" font-family="inherit" fill="#B7B8B9">+'
+        + (queue.length - maxShow) + '</text>');
+    }
+  }
+
+  // ── Draw service dots (at station, with white border) ───────────────────
+  for (i = 0; i < serviceList.length; i++) {
+    var sv = serviceList[i];
+    parts.push('<circle cx="' + sv.x + '" cy="' + sv.y
+      + '" r="5.5" fill="' + FS.LayoutCanvas._typeColor(sv.type)
+      + '" stroke="white" stroke-width="1.5" opacity="0.95"/>');
+  }
+
+  // ── Draw travel dots ────────────────────────────────────────────────────
+  for (i = 0; i < travelList.length; i++) {
+    var tv = travelList[i];
+    parts.push('<circle cx="' + tv.x.toFixed(1) + '" cy="' + tv.y.toFixed(1)
+      + '" r="4" fill="' + FS.LayoutCanvas._typeColor(tv.type) + '" opacity="0.8"/>');
+  }
+
+  FS.LayoutCanvas._entitiesEl.innerHTML = parts.join('');
+
+  // ── Update time display ────────────────────────────────────────────────
+  var timeLabel = document.getElementById('anim-time-label');
+  if (timeLabel) {
+    var day  = Math.floor(t / 510) + 1;
+    var dayMin = t % 510;
+    var hh   = Math.floor(dayMin / 60 + 8);  // shift starts at 08:00
+    var mm   = Math.floor(dayMin % 60);
+    timeLabel.textContent = 'Day ' + day + '  '
+      + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0')
+      + '  (t=' + t.toFixed(0) + ' min)';
+  }
+
+  // ── Progress bar ──────────────────────────────────────────────────────
+  var tMax = FS.LayoutCanvas._data ? FS.LayoutCanvas._data.tSim : FS.SIM_PERIOD;
+  var progEl = document.getElementById('anim-progress');
+  if (progEl) {
+    progEl.style.width = Math.min(100, t / tMax * 100).toFixed(1) + '%';
+  }
+};
+
+
+/* === src/40-ui/persistence.js === */
+// persistence.js — JSON scenario save/load and CSV import.
+//
+// Save: JSON.stringify → Blob → URL.createObjectURL download link.
+// Load: FileReader.readAsText → parse → restore state → runAnalytical.
+// CSV:  FileReader.readAsText → FS.parseCSV → update FS.state.skus.
+//
+// All file operations are browser-native (Blob + FileReader) — no fetch(),
+// no server, works under file:// protocol.
+
+FS.Persistence = {};
+
+// ── Save current scenario to JSON file ────────────────────────────────────
+FS.Persistence.saveJSON = function() {
+  var payload = {
+    version:   1,
+    savedAt:   new Date().toISOString(),
+    skus:      FS.state.skus,
+    config:    FS.state.config,
+    stations:  FS.STATIONS.map(function(st) {
+      return { id: st.id, servers: st.servers, coMode: st.coMode };
+    })
+  };
+
+  var json = JSON.stringify(payload, null, 2);
+  var blob = new Blob([json], { type: 'application/json' });
+  var url  = URL.createObjectURL(blob);
+  var a    = document.createElement('a');
+  a.href     = url;
+  a.download = 'flowsim-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(url); }, 15000);
+  FS.UI.setStatus('Scenario saved — ' + FS.state.skus.length + ' SKUs.');
+};
+
+// ── Load scenario from JSON file ──────────────────────────────────────────
+FS.Persistence.loadJSON = function(file) {
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var data = JSON.parse(e.target.result);
+      if (!data.version || !Array.isArray(data.skus)) {
+        throw new Error('Unrecognised file format (missing version or skus).');
+      }
+
+      // Restore SKUs
+      FS.state.skus = data.skus;
+
+      // Restore simulation config (only known keys)
+      if (data.config) {
+        var k;
+        for (k in data.config) {
+          if (data.config.hasOwnProperty(k)
+              && FS.state.config.hasOwnProperty(k)) {
+            FS.state.config[k] = data.config[k];
+          }
+        }
+      }
+
+      // Restore station overrides
+      if (Array.isArray(data.stations)) {
+        data.stations.forEach(function(ss) {
+          var st = FS.STATIONS[ss.id];
+          if (!st) return;
+          if (ss.servers != null) st.servers = ss.servers;
+          if (ss.coMode  != null) st.coMode  = ss.coMode;
+        });
+      }
+
+      // Sync UI controls to restored state, then re-run analytical pass
+      FS.UI.syncControlsFromState();
+      FS.UI.renderSKUList();
+      FS.state.desResult = null;
+      FS.app.runAnalytical();
+      FS.UI.setStatus('Loaded ' + file.name
+        + ' — ' + FS.state.skus.length + ' SKUs  (savedAt ' + (data.savedAt || '?') + ')');
+    } catch (err) {
+      FS.UI.setStatus('Load error: ' + err.message);
+      console.error('[FS] loadJSON error:', err);
+    }
+  };
+  reader.onerror = function() {
+    FS.UI.setStatus('File read error.');
+  };
+  reader.readAsText(file);
+};
+
+// ── Import SKUs from CSV file ─────────────────────────────────────────────
+FS.Persistence.importCSV = function(file) {
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var skus = FS.parseCSV(e.target.result);
+      if (!skus || !skus.length) {
+        throw new Error('No valid SKU rows found. Check headers match sample CSV.');
+      }
+
+      FS.state.skus = skus;
+      FS.state.dataSource = 'manual';
+
+      // Switch radio to Manual so subsequent "sample" re-click works correctly
+      var manualR = document.querySelector('input[name="datasrc"][value="manual"]');
+      var sampleR = document.querySelector('input[name="datasrc"][value="sample"]');
+      if (manualR) manualR.checked = true;
+      if (sampleR) sampleR.checked = false;
+
+      FS.state.desResult = null;
+      FS.UI.renderSKUList();
+      FS.app.runAnalytical();
+      FS.UI.setStatus('Imported ' + skus.length + ' SKUs from ' + file.name);
+    } catch (err) {
+      FS.UI.setStatus('CSV error: ' + err.message);
+      console.error('[FS] importCSV error:', err);
+    }
+  };
+  reader.onerror = function() {
+    FS.UI.setStatus('File read error.');
+  };
+  reader.readAsText(file);
+};
+
+</script>
+</body>
+</html>
